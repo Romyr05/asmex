@@ -1,0 +1,17 @@
+cat
+^cat
+cat$
+^cat$
+c.t
+ca*t
+.*
+e
+^$
+colou?r
+a+b
+^a+b$
+l+
+o.*o
+^T
+
+x$

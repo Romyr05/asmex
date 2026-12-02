@@ -1,0 +1,8 @@
+# Build output
+*.o
+*.obj
+*.exe
+/asmex
+
+# Left behind by run_tests.sh if it is interrupted
+.asmex.out
