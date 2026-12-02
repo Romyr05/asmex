@@ -185,22 +185,14 @@ read_char:
 	call	_getchar
 	mov	[ebp-4], eax
 
-	; Added for CMSC 131. Same reason as read_int. This one echoes the
-	; exact byte it consumed rather than a reparsed value, which is
-	; precisely what the terminal would have printed. EOF is -1 and gets
-	; nothing.
-	cmp	dword [ebp-4], -1
-	je	.no_echo
-	push	dword 0
-	call	__isatty
-	pop	ecx
-	test	eax, eax
-	jnz	.no_echo
-	push	dword [ebp-4]
-	call	_putchar
-	pop	ecx
-.no_echo:
-	; End of CMSC 131 addition.
+	; asmex change: the CMSC 131 echo that used to sit here is removed.
+	; It printed every byte read_char consumed whenever stdin was not a
+	; terminal (input piped or redirected from a file). asmex is a
+	; grep-like filter, so that echo would print the whole input file
+	; mixed in with the matching lines and break the comparison against
+	; grep -E. Typed (terminal) runs behave the same as before. The
+	; read_int echo above is left as the course wrote it; asmex never
+	; calls read_int. See docs/TRD.md, "asm_io change".
 	popf
 	popa
 	mov	eax, [ebp-4]
