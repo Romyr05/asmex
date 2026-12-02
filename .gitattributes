@@ -1,0 +1,13 @@
+# Everything text stays LF on every machine: run_tests.sh runs under bash on
+# every platform, and asmex is compared with grep on the exact same bytes.
+# Conversion never adds a final newline, so tests/inputs/notrailing.txt keeps
+# its missing one.
+*.asm      text eol=lf
+*.inc      text eol=lf
+*.c        text eol=lf
+*.h        text eol=lf
+*.md       text eol=lf
+*.sh       text eol=lf
+*.txt      text eol=lf
+*.expected text eol=lf
+Makefile   text eol=lf
