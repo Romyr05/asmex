@@ -65,14 +65,27 @@ next_line:
 
 
 try_match:
-        ; TODO 3. Call the matcher (cdecl: push args right to left).
-        ;       push    dword line
-        ;       push    dword pattern
-        ;       call    match
-        ;       add     esp, 8          ; caller removes the 2 arguments
-        ;   eax != 0 -> print the line (mov eax, line / call print_string /
-        ;               call print_nl) and add 1 to [count].
-        ;   Then go back to TODO 2.
+        ; match(pattern, line): cdecl, so the arguments are pushed right to left.
+        push    dword line        ; 2nd argument: text
+        push    dword pattern     ; 1st argument: re
+        call    match
+        add     esp, 8            ; caller removes the 2 arguments
+
+        ; eax = 1 if the line matches, 0 if not.
+        cmp     eax, 0
+        je      no_match
+
+        mov     eax, line         ; print the matching line, then a newline
+        call    print_string
+        call    print_nl
+        inc     dword [count]     ; one more matching line
+
+no_match:
+        ; esi = EOF flag saved after read_line. 0 means the line ended at a newline, 
+        ; loop again and if esi = 1: go to report
+        cmp     esi, 0
+        je      next_line
+        jmp     report
 
 report:
         ; TODO 4. After the loop: print "Matches: " then the count.
