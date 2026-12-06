@@ -40,21 +40,31 @@ _asm_main:
 ; before this comment.
 ;
 
-        ; TODO 1. Read the pattern line into `pattern`.
-        ;   Loop: call read_char (byte comes back in eax).
-        ;     eax == NEWLINE or eax == EOF  -> stop
-        ;     otherwise store al, advance, but never past BUFSIZE-1 bytes
-        ;     (extra bytes are read and dropped: that is the truncation).
-        ;   Store a 0 terminator after the last byte.
-        ;   Remember whether EOF was hit: no input lines means "Matches: 0".
-        ;   Tip: steps 1 and 2 read a line the same way, so one helper
-        ;   routine (e.g. read_line(buf) returning a flag for EOF) can serve both.
+        ;Read the pattern line into `pattern` (read_line is at the end of this file).
+        push    dword pattern
 
-        ; TODO 2. Main loop: read the next line into `line` (same rules as 1).
-        ;   Stop when EOF is hit with no bytes read on that line.
-        ;   A last line with bytes but no trailing newline must still be
-        ;   matched (tests/inputs/notrailing.txt checks this).
+        ; Calling of the function
+        call    read_line
+        add     esp, 4            ; caller removes the 1 argument
 
+next_line:
+        ; Main loop, once per input line: read the next line into `line`.
+        push    dword line
+        call    read_line
+        add     esp, 4            ;  removes the 1 argument
+
+        ; eax = bytes read, edx = 1 if the line ended at EOF.
+        ; Keep the EOF flag in esi: match may change edx, but must preserve esi.
+        mov     esi, edx
+
+        cmp     edx, 0
+        je      try_match         ; ended at a newline: a normal line
+
+        cmp     eax, 0
+        je      report            ; EOF and nothing read: no lines left
+
+
+try_match:
         ; TODO 3. Call the matcher (cdecl: push args right to left).
         ;       push    dword line
         ;       push    dword pattern
@@ -64,6 +74,7 @@ _asm_main:
         ;               call print_nl) and add 1 to [count].
         ;   Then go back to TODO 2.
 
+report:
         ; TODO 4. After the loop: print "Matches: " then the count.
         ;       mov     eax, matches_msg
         ;       call    print_string
