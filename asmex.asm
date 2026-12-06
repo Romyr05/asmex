@@ -88,12 +88,12 @@ no_match:
         jmp     report
 
 report:
-        ; TODO 4. After the loop: print "Matches: " then the count.
-        ;       mov     eax, matches_msg
-        ;       call    print_string
-        ;       mov     eax, [count]
-        ;       call    print_int
-        ;       call    print_nl
+        ; After the loop: print "Matches: " then the count, e.g. "Matches: 3".
+        mov     eax, matches_msg  ; eax = address of the text
+        call    print_string
+        mov     eax, [count]      ; eax = the number stored at count
+        call    print_int
+        call    print_nl
 
 ;
 ; return to C driver. Do not modify the code
