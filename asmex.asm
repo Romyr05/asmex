@@ -79,3 +79,44 @@ _asm_main:
         mov     eax, 0            ; return back to C
         leave
         ret
+
+;------------------------------------------------------------------------------
+; read_line(char *buf)
+;   [ebp+8] = buf
+; Reads one line from standard input into buf, without the newline, and
+; stores a 0 after the last kept byte. Keeps at most BUFSIZE-1 bytes; the
+; rest of a longer line is read and dropped (FR6).
+; Returns: eax = number of bytes read (kept or dropped)
+;          edx = 1 if the line ended at end of input, 0 if at a newline
+; Uses:    edi = buf, ecx = bytes kept, ebx = bytes read
+;          (read_char preserves every register except eax)
+;------------------------------------------------------------------------------
+read_line:
+        enter   0,0
+        push    ebx               ; cdecl: ebx and edi must be preserved
+        push    edi
+        mov     edi, [ebp+8]
+        xor     ebx, ebx          ; bytes read = 0
+        xor     ecx, ecx          ; bytes kept = 0
+        xor     edx, edx          ; ended at EOF = 0
+read_next:
+        call    read_char         ; eax = byte (0..255), or -1 at EOF
+        cmp     eax, NEWLINE
+        je      read_done
+        cmp     eax, EOF          ; all of eax: byte 0xFF is 255, not -1
+        je      read_eof
+        inc     ebx
+        cmp     ecx, BUFSIZE-1
+        jae     read_next         ; buffer full: drop this byte
+        mov     [edi+ecx], al
+        inc     ecx
+        jmp     read_next
+read_eof:
+        mov     edx, 1
+read_done:
+        mov     byte [edi+ecx], 0 ; 0 terminator
+        mov     eax, ebx
+        pop     edi
+        pop     ebx
+        leave
+        ret
