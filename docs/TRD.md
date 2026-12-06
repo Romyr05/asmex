@@ -10,15 +10,18 @@ Companion to the PRD. The PRD says *what* asmex does; this document says *how* i
 | Compiler / linker | GCC, `-m32`; link with `-no-pie` on Linux |
 | I/O library | Carter's asm_io (CMSC 131 block 8 copy, with one change; see section 2) |
 | Entry point | `driver.c` `main()` calls `asm_main` in `asmex.asm` |
-| Build | `make` builds `asmex`; `make check` runs the tests; `make clean` removes build output |
+| Build | `make` builds `asmex`; `make check` runs the tests; `make check-<part>` tests one part (section 8); `make clean` removes build output |
 
 Build graph:
 
 ```
-asmex.asm  --nasm-->  asmex.obj  \
-match.asm  --nasm-->  match.obj   \
-asm_io.asm --nasm-->  asm_io.obj  ---gcc -m32 -no-pie--> asmex
-driver.c   --gcc --> driver.o    /
+asmex.asm         --nasm-->  asmex.obj          \
+match.asm         --nasm-->  match.obj           \
+matchstar.asm     --nasm-->  matchstar.obj        \
+matchplus.asm     --nasm-->  matchplus.obj         ---gcc -m32 -no-pie--> asmex
+matchquestion.asm --nasm-->  matchquestion.obj    /
+asm_io.asm        --nasm-->  asm_io.obj          /
+driver.c          --gcc -->  driver.o           /
 ```
 
 The file layout is in the README.
@@ -70,7 +73,7 @@ How a line is read: call `read_char` repeatedly. It returns the byte in `eax`, o
 
 A 0 byte is stored after the last kept character. One helper routine can serve both the pattern and the text lines.
 
-## 5. Function contracts (`match.asm`)
+## 5. Function contracts (matcher files)
 
 Every routine uses **cdecl**, as in class:
 
@@ -79,21 +82,23 @@ Every routine uses **cdecl**, as in class:
 - the routine preserves `ebx`, `esi`, `edi`, `ebp` and may change `eax`, `ecx`, `edx`;
 - the caller removes the arguments with `add esp, 4*n`.
 
-| Routine | C signature | Meaning |
-|---|---|---|
-| `match` | `int match(char *re, char *text)` | re matches anywhere in text |
-| `matchhere` | `int matchhere(char *re, char *text)` | re matches at the start of text |
-| `matchstar` | `int matchstar(int c, char *re, char *text)` | `c*` then re, at the start of text |
-| `matchplus` | `int matchplus(int c, char *re, char *text)` | `c+` then re (asmex extension) |
-| `matchquestion` | `int matchquestion(int c, char *re, char *text)` | `c?` then re (asmex extension) |
+| Routine | File | C signature | Meaning |
+|---|---|---|---|
+| `match` | `match.asm` | `int match(char *re, char *text)` | re matches anywhere in text |
+| `matchhere` | `match.asm` | `int matchhere(char *re, char *text)` | re matches at the start of text |
+| `matchstar` | `matchstar.asm` | `int matchstar(int c, char *re, char *text)` | `c*` then re, at the start of text |
+| `matchplus` | `matchplus.asm` | `int matchplus(int c, char *re, char *text)` | `c+` then re (asmex extension) |
+| `matchquestion` | `matchquestion.asm` | `int matchquestion(int c, char *re, char *text)` | `c?` then re (asmex extension) |
+
+Each file declares the routines it calls from the other files with `extern`. The split is what makes the per-part tests possible (section 8): NASM fixes a call to a routine in the *same* file when it assembles the file, but leaves a call to an `extern` routine for the linker to fill in, so the linker can point it at the assembly version or at the C reference.
 
 `c == '.'` means "any character" in the last three. Every call builds its own stack frame (`enter`/`leave`), so the arguments of one recursive call never overwrite another's. This is the recursion and stack part of the course.
 
 ## 6. Algorithm
 
-Kernighan's recursive matcher (2007), extended with `matchplus` (one `c`, then the same as `matchstar`) and `matchquestion` (try with one `c`, then without). The C for all five routines is in the header comments of `match.asm`, including where the `+` and `?` checks go in `matchhere`. Translate it from there.
+Kernighan's recursive matcher (2007), extended with `matchplus` (one `c`, then the same as `matchstar`) and `matchquestion` (try with one `c`, then without). The C for each routine is in its header comment (in `match.asm`, `matchstar.asm`, `matchplus.asm`, `matchquestion.asm`), including where the `+` and `?` checks go in `matchhere`. Translate it from there.
 
-The design was checked by writing it in C, outside the repository, and running `run_tests.sh` against it: all 102 cases passed. A correct translation into assembly should pass as well.
+The design is checked by the same C, kept in `tests/ref/ref_match.c`: `make check-ref` runs it on every test case, and it passes all of them. A correct translation into assembly should pass as well.
 
 Recursion depth grows by about one frame per matched character, so a 1023-character line uses at most around 1000 frames. That fits easily in the default stack.
 
@@ -112,7 +117,7 @@ The test patterns in `tests/patterns.txt` avoid these cases.
 
 ## 8. Test strategy
 
-- **Cases:** one case = one pattern (line NN of `tests/patterns.txt`) on one file in `tests/inputs/`. 17 patterns × 6 inputs = 102 cases.
+- **Cases:** one case = one pattern (line NN of `tests/patterns.txt`) on one file in `tests/inputs/`. 20 patterns × 6 inputs = 120 cases.
 - **Expected outputs** are stored in `tests/expected/<input>.<NN>.expected`. For example, `sample.03.expected` is pattern 3 (`cat$`) on `sample.txt`.
 - **How they were made:** `./run_tests.sh --update` generates them from GNU grep:
   - `cut -b1-1023 file | LC_ALL=C grep -E -- "$pat"` followed by `Matches: ` and the same count with `grep -cE`;
@@ -125,23 +130,28 @@ The test patterns in `tests/patterns.txt` avoid these cases.
 - **Special patterns:**
   - pattern 16 is the empty pattern (FR8). It is a blank line in the middle of `patterns.txt`; keep it there.
   - pattern 17 (`x$`) matches the second `toolong` line only after truncation.
-  - A version without truncation fails exactly the 7 `toolong` cases.
-- **Running:** `make check`, or `VERBOSE=1 ./run_tests.sh` to see a diff for each failure.
+  - patterns 18–20 (`.+`, `^.?b`, `^a?b`) check `+` and `?` after `.`, and `?` at a fixed start. Without them, a `matchplus` or `matchquestion` that forgets the `c == '.'` case passed every other case.
+  - A version without truncation fails exactly 8 `toolong` cases (patterns 1, 3, 5, 6, 7, 16, 17, 18).
+- **Running:** `make check`, or `VERBOSE=1 ./run_tests.sh` to see a diff for each failure. `BIN=./other ./run_tests.sh` tests a different program than `./asmex`.
+- **Per-part tests:** `make check-driver`, `check-match`, `check-star`, `check-plus`, `check-question` each build a test program from **one** `.asm` file plus the C reference in `tests/ref/` (`ref_match.c`: all five matcher routines; `ref_driver.c`: `asm_main`, following section 4), then run every case on it. So each part can be finished and checked before the others exist.
+  - The C functions are marked `__attribute__((weak))`: a weak symbol is a fallback the linker uses only when no object file defines the same name. The routines in the `.asm` file are normal (strong) symbols, so they replace their C versions, and the rest stays C. Calls between the C functions also go through the linker, so the C `match` really calls your assembly `matchhere`.
+  - `make check-ref` links no `.asm` part at all; it must always pass. If it fails, the reference or the test data is wrong, not your code.
+  - Limits: a C caller may not notice a routine that changes `ebx`, `esi` or `edi` without restoring them. Only `make check` (everything in assembly) is the final proof. The per-part targets are for Linux/WSL; weak symbols are not reliable in a native Windows build.
 - **Adding a case:**
   1. Edit `tests/patterns.txt` or add a file to `tests/inputs/`.
   2. Run `./run_tests.sh --update`.
   3. Read the new expected files before committing.
 
   Use only patterns outside "Known differences from `grep -E`".
-- **Starting state:** with the stubs, all 102 cases fail. Week 1 work (driver, literals, `.`, `*`, `^`, `$`) turns most of them green; `+` and `?` finish the rest.
+- **Starting state:** with the stubs, all 120 cases fail in `make check` and `make check-driver`. The other per-part targets fail only the cases that use their routine (on the stubs: `check-match` 51, `check-star` 22, `check-plus` 11, `check-question` 3), because the C reference handles everything else. Week 1 work (driver, literals, `.`, `*`, `^`, `$`) turns most of them green; `+` and `?` finish the rest.
 
 ## 9. Ownership
 
 | Part | Files | Owner |
 |---|---|---|
 | Driver and I/O | `asmex.asm` | TBD |
-| Matcher core | `match.asm`: `match`, `matchhere`, `matchstar` | TBD |
-| Extensions | `match.asm`: `matchplus`, `matchquestion` | TBD |
+| Matcher core | `match.asm` (`match`, `matchhere`), `matchstar.asm` | TBD |
+| Extensions | `matchplus.asm`, `matchquestion.asm` | TBD |
 | Tests | `run_tests.sh`, `tests/` | TBD |
 | Docs and slides | `docs/USER_GUIDE.md`, presentation | TBD |
 

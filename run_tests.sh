@@ -7,6 +7,9 @@
 #   ./run_tests.sh            run asmex on every case, compare with the
 #                             stored expected output, print PASS/FAIL
 #   VERBOSE=1 ./run_tests.sh  also show a diff for each failure
+#   BIN=./asmex-star ./run_tests.sh
+#                             test another program instead of ./asmex
+#                             (the Makefile's check-<part> targets do this)
 #   ./run_tests.sh --update   regenerate every expected file from grep -E
 #                             (after changing patterns.txt or inputs/)
 #
@@ -60,7 +63,7 @@ if [ "${1:-}" = "--update" ]; then
     exit 0
 fi
 
-bin="./asmex"
+bin="${BIN:-./asmex}"
 if [ ! -x "$bin" ] && [ -x "$bin.exe" ]; then
     bin="$bin.exe"
 fi
