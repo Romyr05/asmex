@@ -11,6 +11,7 @@ Patterns support literals, `.`, `*`, `+`, `?`, `^`, `$`. The matcher is a recurs
 ```bash
 make                    # build ./asmex
 make check              # run the tests (all cases fail until the stubs are filled in)
+make check-star         # test only your part, e.g. matchstar.asm (see below)
 printf 'ca*t\nthe cat\ndog\n' | ./asmex
 ```
 
@@ -18,16 +19,35 @@ printf 'ca*t\nthe cat\ndog\n' | ./asmex
 
 ```text
 asmex.asm          driver and output (asm_main): read lines, call match, print   [stub]
-match.asm          matcher: match, matchhere, matchstar, matchplus, matchquestion [stub]
+match.asm          matcher: match, matchhere                                      [stub]
+matchstar.asm      matcher: matchstar (*)                                         [stub]
+matchplus.asm      matcher: matchplus (+), asmex extension                        [stub]
+matchquestion.asm  matcher: matchquestion (?), asmex extension                    [stub]
 asm_io.asm/.inc    Carter's I/O library, CMSC 131 copy, read_char echo removed
 driver.c, cdecl.h  C main() that calls asm_main
-Makefile           make / make run / make check / make clean
+Makefile           make / make run / make check / make check-<part> / make clean
 run_tests.sh       tests: asmex vs stored expected outputs (--update regenerates them from grep -E)
 tests/patterns.txt one pattern per line (line 16 is the empty pattern)
 tests/inputs/      input files
 tests/expected/    <input>.<NN>.expected: expected output of pattern NN on that input
+tests/ref/         C reference driver and matcher, used only by make check-<part>
 docs/              proposal PDF, PRD, TRD, user guide
 ```
+
+## Testing one part on its own
+
+Each part can be checked without waiting for the others. `make check-<part>` builds a test program with your `.asm` file plus a C reference for everything else, then runs the same cases as `make check`.
+
+| Command | Tests | Routines |
+|---|---|---|
+| `make check-driver` | `asmex.asm` | `asm_main` (driver and output) |
+| `make check-match` | `match.asm` | `match`, `matchhere` |
+| `make check-star` | `matchstar.asm` | `matchstar` |
+| `make check-plus` | `matchplus.asm` | `matchplus` |
+| `make check-question` | `matchquestion.asm` | `matchquestion` |
+| `make check-ref` | nothing (all C) | sanity check of the reference: always passes |
+
+Your part is done when its target passes every case. `make check` (everything in assembly) is the final test. The per-part targets need Linux/WSL. See TRD section 8 for how they work.
 
 ## Docs
 
