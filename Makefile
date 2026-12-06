@@ -8,6 +8,16 @@
 #   make check        build, then run ./run_tests.sh
 #   make clean        delete build output
 #
+# Per-part tests (Linux/WSL): your part in assembly, everything else from the
+# C reference in tests/ref/, run on the same cases as make check. Each one
+# passes on its own, without waiting for the other parts.
+#   make check-ref       all-C reference (sanity check: must always pass)
+#   make check-driver    asmex.asm         (driver and output)
+#   make check-match     match.asm         (match, matchhere)
+#   make check-star      matchstar.asm     (matchstar)
+#   make check-plus      matchplus.asm     (matchplus)
+#   make check-question  matchquestion.asm (matchquestion)
+#
 # On Windows the binary is called mingw32-make; Block 1 aliases it to make.
 
 # Windows sets OS=Windows_NT, but a make built for MSYS2 or Cygwin reports OS
@@ -46,7 +56,8 @@ endif
 CFLAGS := -m32
 
 BIN  := asmex$(EXE)
-OBJS := asmex.obj match.obj asm_io.obj driver.o
+OBJS := asmex.obj match.obj matchstar.obj matchplus.obj matchquestion.obj \
+        asm_io.obj driver.o
 
 all: $(BIN)
 
@@ -65,8 +76,29 @@ run: $(BIN)
 check: $(BIN)
 	bash ./run_tests.sh
 
+# Per-part tests. Each test program = the C reference (weak symbols) + at most
+# one .asm file, whose routines override the C ones of the same name.
+REF  := asm_io.obj driver.o tests/ref/ref_match.o tests/ref/ref_driver.o
+PART := asmex-ref asmex-driver asmex-match asmex-star asmex-plus asmex-question
+
+tests/ref/%.o: tests/ref/%.c
+	$(CC) $(CFLAGS) -c $< -o $@
+
+asmex-ref:                         $(REF)
+asmex-driver:   asmex.obj          $(REF)
+asmex-match:    match.obj          $(REF)
+asmex-star:     matchstar.obj      $(REF)
+asmex-plus:     matchplus.obj      $(REF)
+asmex-question: matchquestion.obj  $(REF)
+$(PART):
+	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
+
+CHECKS := $(PART:asmex-%=check-%)
+$(CHECKS): check-%: asmex-%
+	BIN=./$< bash ./run_tests.sh
+
 # Removes only what this Makefile generates.
 clean:
-	rm -f $(BIN) *.obj *.o .asmex.out
+	rm -f $(BIN) $(PART) *.obj *.o tests/ref/*.o .asmex.out
 
-.PHONY: all run check clean
+.PHONY: all run check clean $(CHECKS)
