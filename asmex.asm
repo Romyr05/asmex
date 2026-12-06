@@ -3,8 +3,7 @@
 ; asmex driver and output: reads the pattern and the input lines, calls the
 ; matcher on each line, prints matching lines and the final count.
 ;
-; STUB. Assembles, links and runs, but does nothing yet. Fill in the TODO
-; steps below. See docs/TRD.md for the program flow and data layout.
+; See docs/TRD.md for the program flow and data layout.
 ;
 ; Usage:  first input line = pattern, every later line = text to search.
 ;   ./asmex                      type pattern, then lines, Ctrl-D to finish
