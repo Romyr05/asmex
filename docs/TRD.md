@@ -149,11 +149,13 @@ The test patterns in `tests/patterns.txt` avoid these cases.
 
 | Part | Files | Owner |
 |---|---|---|
-| Driver and I/O | `asmex.asm` | TBD |
-| Matcher core | `match.asm` (`match`, `matchhere`), `matchstar.asm` | TBD |
-| Extensions | `matchplus.asm`, `matchquestion.asm` | TBD |
-| Tests | `run_tests.sh`, `tests/` | TBD |
-| Docs and slides | `docs/USER_GUIDE.md`, presentation | TBD |
+| Driver and I/O | `asmex.asm` | John Romyr Lopez |
+| Matcher core | `match.asm` (`match`, `matchhere`) | Andrian Lloyd Maagma |
+| Matcher core | `matchstar.asm` (`matchstar`) | Jared Chua |
+| Extensions | `matchplus.asm` (`matchplus`) | Frederick Renz Banas |
+| Extensions | `matchquestion.asm` (`matchquestion`) | EJ Mayor Tolentino |
+| Tests | `run_tests.sh`, `tests/` | Frederick Renz Banas |
+| Docs and slides | `docs/USER_GUIDE.md`, presentation | Frederick Renz Banas |
 
 ## 10. Known issues
 
