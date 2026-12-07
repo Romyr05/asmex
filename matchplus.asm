@@ -28,13 +28,13 @@ matchplus:
         mov     edx, [ebp+16]     ; edx = text
         mov     al, [edx]         ; al = *text
         test    al, al
-        je      plus_fail         ; empty text: "+" needs at least one
+        je      .fail             ; empty text: "+" needs at least one
         cmp     al, [ebp+8]       ; *text == c?
-        je      plus_star
+        je      .star
         cmp     byte [ebp+8], '.' ; c == '.' matches any character
-        jne     plus_fail
+        jne     .fail
 
-plus_star:                        ; one required c matched: its c* then re
+.star:                            ; one required c matched: its c* then re
         lea     eax, [edx+1]      ; the required c is consumed
         push    dword eax         ; 3rd argument: text + 1
         push    dword [ebp+12]    ; 2nd argument: re
@@ -44,7 +44,7 @@ plus_star:                        ; one required c matched: its c* then re
         leave
         ret
 
-plus_fail:
+.fail:
         xor     eax, eax          ; no match
         leave
         ret
