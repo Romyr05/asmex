@@ -19,7 +19,7 @@ printf 'ca*t\nthe cat\ndog\n' | ./asmex
 
 ```text
 asmex.asm          driver and output (asm_main): read lines, call match, print
-match.asm          matcher: match, matchhere                                      [stub]
+match.asm          matcher: match, matchhere
 matchstar.asm      matcher: matchstar (*)                                         [stub]
 matchplus.asm      matcher: matchplus (+), asmex extension                        [stub]
 matchquestion.asm  matcher: matchquestion (?), asmex extension                    [stub]
