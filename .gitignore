@@ -7,3 +7,4 @@
 
 # Left behind by run_tests.sh if it is interrupted
 .asmex.out
+.asmex.cases
