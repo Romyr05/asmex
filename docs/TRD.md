@@ -145,7 +145,8 @@ The test patterns in `tests/patterns.txt` avoid these cases.
   3. Read the new expected files before committing.
 
   Use only patterns outside "Known differences from `grep -E`".
-- **Starting state:** with the stubs, all 120 cases fail in `make check` and `make check-driver`. The other per-part targets fail only the cases that use their routine (on the stubs: `check-match` 51, `check-star` 22, `check-plus` 11, `check-question` 3), because the C reference handles everything else. Week 1 work (driver, literals, `.`, `*`, `^`, `$`) turns most of them green; `+` and `?` finish the rest.
+- **Stale files:** a run also fails when `tests/expected/` contains a file that no current case uses, for example after removing a pattern or an input. `./run_tests.sh --update` rewrites the directory to match the current cases, so it is the way to clear them.
+- **Starting state:** every part began as a stub that failed all cases. A per-part target fails only the cases that use its routine, since the C reference handles everything else, so each part could be finished and checked on its own.
 
 ## 9. Ownership
 
@@ -154,10 +155,10 @@ The test patterns in `tests/patterns.txt` avoid these cases.
 | Driver and I/O | `asmex.asm` | John Romyr Lopez |
 | Matcher core | `match.asm` (`match`, `matchhere`) | Andrian Lloyd Maagma |
 | Matcher core | `matchstar.asm` (`matchstar`) | Jared Chua |
-| Extensions | `matchplus.asm` (`matchplus`) | Frederick Renz Banas |
+| Extensions | `matchplus.asm` (`matchplus`) | Renz Banas |
 | Extensions | `matchquestion.asm` (`matchquestion`) | EJ Mayor Tolentino |
-| Tests | `run_tests.sh`, `tests/` | Frederick Renz Banas |
-| Docs | `docs/USER_GUIDE.md` | Frederick Renz Banas |
+| Tests | `run_tests.sh`, `tests/` | Renz Banas |
+| Docs | `docs/USER_GUIDE.md` | Renz Banas |
 
 ## 10. Known issues
 
