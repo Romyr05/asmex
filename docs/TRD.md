@@ -117,7 +117,7 @@ The test patterns in `tests/patterns.txt` avoid these cases.
 
 ## 8. Test strategy
 
-- **Cases:** one case = one pattern (line NN of `tests/patterns.txt`) on one file in `tests/inputs/`. 20 patterns × 6 inputs = 120 cases.
+- **Cases:** one case = one pattern (line NN of `tests/patterns.txt`) on one file in `tests/inputs/`. 38 patterns × 7 inputs = 266 cases.
 - **Expected outputs** are stored in `tests/expected/<input>.<NN>.expected`. For example, `sample.03.expected` is pattern 3 (`cat$`) on `sample.txt`.
 - **How they were made:** `./run_tests.sh --update` generates them from GNU grep:
   - `cut -b1-1023 file | LC_ALL=C grep -E -- "$pat"` followed by `Matches: ` and the same count with `grep -cE`;
@@ -126,12 +126,14 @@ The test patterns in `tests/patterns.txt` avoid these cases.
 - **Inputs:**
   - `sample`, `longlines`, `notrailing` (no final newline, FR7) and `empty` (no lines, FR9), from our CMSC 131 lab 3 corpus;
   - `regex`: lines for `+`, `?`, `*`, `.`, and an empty line;
-  - `toolong`: lines of 1023 and 1103 bytes, for FR6.
+  - `toolong`: lines of 1023 and 1103 bytes, for FR6;
+  - `edge`: repeated characters for backtracking (`aaab`, `abab`), text that contains pattern characters (`a$b`, `x^y`, `*a`, `a+b`, `what?`, `a.b`), upper and lower case, two empty lines, and a tab.
 - **Special patterns:**
   - pattern 16 is the empty pattern (FR8). It is a blank line in the middle of `patterns.txt`; keep it there.
   - pattern 17 (`x$`) matches the second `toolong` line only after truncation.
   - patterns 18–20 (`.+`, `^.?b`, `^a?b`) check `+` and `?` after `.`, and `?` at a fixed start. Without them, a `matchplus` or `matchquestion` that forgets the `c == '.'` case passed every other case.
-  - A version without truncation fails exactly 8 `toolong` cases (patterns 1, 3, 5, 6, 7, 16, 17, 18).
+  - patterns 21–38 were added after the parts were integrated. They cover whole-line forms (`^.*$`, `^.+$`, `^.$`, `^a*$`), backtracking when the quantified character also follows it (`^a?ab`, `a*ab`, `a+ab`), the three quantifiers side by side (`lo*k`, `lo+k`, `lo?k`), an anchor as the whole pattern (`^`, `$`), a literal space (`o w`), case (`Cat`), and `.` against a literal dot in the text (`a.b`).
+  - A version without truncation fails exactly 8 `toolong` cases among patterns 1–20 (patterns 1, 3, 5, 6, 7, 16, 17, 18).
 - **Running:** `make check`, or `VERBOSE=1 ./run_tests.sh` to see a diff for each failure. `BIN=./other ./run_tests.sh` tests a different program than `./asmex`.
 - **Per-part tests:** `make check-driver`, `check-match`, `check-star`, `check-plus`, `check-question` each build a test program from **one** `.asm` file plus the C reference in `tests/ref/` (`ref_match.c`: all five matcher routines; `ref_driver.c`: `asm_main`, following section 4), then run every case on it. So each part can be finished and checked before the others exist.
   - The C functions are marked `__attribute__((weak))`: a weak symbol is a fallback the linker uses only when no object file defines the same name. The routines in the `.asm` file are normal (strong) symbols, so they replace their C versions, and the rest stays C. Calls between the C functions also go through the linker, so the C `match` really calls your assembly `matchhere`.
@@ -155,7 +157,7 @@ The test patterns in `tests/patterns.txt` avoid these cases.
 | Extensions | `matchplus.asm` (`matchplus`) | Frederick Renz Banas |
 | Extensions | `matchquestion.asm` (`matchquestion`) | EJ Mayor Tolentino |
 | Tests | `run_tests.sh`, `tests/` | Frederick Renz Banas |
-| Docs and slides | `docs/USER_GUIDE.md`, presentation | Frederick Renz Banas |
+| Docs | `docs/USER_GUIDE.md` | Frederick Renz Banas |
 
 ## 10. Known issues
 
