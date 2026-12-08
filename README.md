@@ -21,7 +21,7 @@ printf 'ca*t\nthe cat\ndog\n' | ./asmex
 asmex.asm          driver and output (asm_main): read lines, call match, print
 match.asm          matcher: match, matchhere
 matchstar.asm      matcher: matchstar (*)                                         [stub]
-matchplus.asm      matcher: matchplus (+), asmex extension                        [stub]
+matchplus.asm      matcher: matchplus (+), asmex extension
 matchquestion.asm  matcher: matchquestion (?), asmex extension                    [stub]
 asm_io.asm/.inc    Carter's I/O library, CMSC 131 copy, read_char echo removed
 driver.c, cdecl.h  C main() that calls asm_main

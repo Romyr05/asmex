@@ -4,8 +4,6 @@
 ; Part of the matcher split across files; see match.asm for the calling
 ; convention and the pattern elements.
 ;
-; STUB. Returns 0 ("no match") so the program links and runs.
-; Translate the C in the header comment into assembly.
 ; Test it on its own with: make check-plus
 ;
 
@@ -27,7 +25,26 @@ segment .text
 ;------------------------------------------------------------------------------
 matchplus:
         enter   0,0
-        ; TODO
-        xor     eax, eax          ; stub: no match
+        mov     edx, [ebp+16]     ; edx = text
+        mov     al, [edx]         ; al = *text
+        test    al, al
+        je      .fail             ; empty text: "+" needs at least one
+        cmp     al, [ebp+8]       ; *text == c?
+        je      .star
+        cmp     byte [ebp+8], '.' ; c == '.' matches any character
+        jne     .fail
+
+.star:                            ; one required c matched: its c* then re
+        lea     eax, [edx+1]      ; the required c is consumed
+        push    dword eax         ; 3rd argument: text + 1
+        push    dword [ebp+12]    ; 2nd argument: re
+        push    dword [ebp+8]     ; 1st argument: c
+        call    matchstar
+        add     esp, 12           ; caller removes the 3 arguments
+        leave
+        ret
+
+.fail:
+        xor     eax, eax          ; no match
         leave
         ret
