@@ -29,7 +29,45 @@ segment .text
 ;------------------------------------------------------------------------------
 matchstar:
         enter   0,0
-        ; TODO
-        xor     eax, eax          ; stub: no match
+        
+        push    ebx
+        push    esi
+        push    edi
+
+        mov     ebx, [ebp+8]       ; c
+        mov     esi, [ebp+12]      ; re
+        mov     edi, [ebp+16]      ; current text position
+
+.try_position:
+        push    edi                ; matchhere(re, text)
+        push    esi
+        call    matchhere
+        add     esp, 8
+        test    eax, eax
+        jnz     .matched
+
+        mov     al, [edi]
+        test    al, al
+        jz      .no_match          ; don't consume the null terminator
+        cmp     ebx, '.'
+        je      .consume
+        cmp     al, bl
+        jne     .no_match
+
+.consume:
+        inc     edi
+        jmp     .try_position
+
+.matched:
+        mov     eax, 1
+        jmp     .done
+
+.no_match:
+        xor     eax, eax
+
+.done:
+        pop     edi
+        pop     esi
+        pop     ebx
         leave
         ret

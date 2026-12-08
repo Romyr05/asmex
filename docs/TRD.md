@@ -159,6 +159,4 @@ The test patterns in `tests/patterns.txt` avoid these cases.
 
 ## 10. Known issues
 
-To be filled in by the team during Week 2.
-
--
+- (none)
