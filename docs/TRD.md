@@ -157,7 +157,7 @@ The test patterns in `tests/patterns.txt` avoid these cases.
 | Extensions | `matchplus.asm` (`matchplus`) | Frederick Renz Banas |
 | Extensions | `matchquestion.asm` (`matchquestion`) | EJ Mayor Tolentino |
 | Tests | `run_tests.sh`, `tests/` | Frederick Renz Banas |
-| Docs and slides | `docs/USER_GUIDE.md`, presentation | Frederick Renz Banas |
+| Docs | `docs/USER_GUIDE.md` | Frederick Renz Banas |
 
 ## 10. Known issues
 
