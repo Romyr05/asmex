@@ -18,3 +18,21 @@ x$
 .+
 ^.?b
 ^a?b
+^.*$
+^.+$
+^.$
+^a?ab
+a*ab
+a+ab
+lo*k
+lo+k
+lo?k
+^c.*t$
+o w
+.?
+$
+^
+Cat
+t.?$
+a.b
+^a*$
