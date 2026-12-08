@@ -4,8 +4,6 @@
 ; Part of the matcher split across files; see match.asm for the calling
 ; convention and the pattern elements.
 ;
-; STUB. Returns 0 ("no match") so the program links and runs.
-; Translate the C in the header comment into assembly.
 ; Test it on its own with: make check-star
 ;
 
@@ -29,7 +27,7 @@ segment .text
 ;------------------------------------------------------------------------------
 matchstar:
         enter   0,0
-        
+
         push    ebx
         push    esi
         push    edi

@@ -10,7 +10,7 @@ Patterns support literals, `.`, `*`, `+`, `?`, `^`, `$`. The matcher is a recurs
 
 ```bash
 make                    # build ./asmex
-make check              # run the tests (all cases fail until the stubs are filled in)
+make check              # run the tests
 make check-star         # test only your part, e.g. matchstar.asm (see below)
 printf 'ca*t\nthe cat\ndog\n' | ./asmex
 ```
@@ -20,9 +20,9 @@ printf 'ca*t\nthe cat\ndog\n' | ./asmex
 ```text
 asmex.asm          driver and output (asm_main): read lines, call match, print
 match.asm          matcher: match, matchhere
-matchstar.asm      matcher: matchstar (*)                                         [stub]
+matchstar.asm      matcher: matchstar (*)
 matchplus.asm      matcher: matchplus (+), asmex extension
-matchquestion.asm  matcher: matchquestion (?), asmex extension                    [stub]
+matchquestion.asm  matcher: matchquestion (?), asmex extension
 asm_io.asm/.inc    Carter's I/O library, CMSC 131 copy, read_char echo removed
 driver.c, cdecl.h  C main() that calls asm_main
 Makefile           make / make run / make check / make check-<part> / make clean
