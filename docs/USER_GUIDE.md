@@ -14,40 +14,53 @@ make clean      # removes build output
 
 ## Run
 
-The **first line** of input is the pattern. Every line after it is searched. There are three ways to give input.
+```
+./asmex [-v] [-c] [-n] [-i] PATTERN [FILE]
+```
 
-**1. Type it.** Type the pattern, press Enter, then type lines. Press **Ctrl-D** on an empty line to finish.
+asmex searches FILE for lines that match PATTERN, prints them, then prints `Matches: N`.
+
+```
+$ ./asmex 'ca*t' tests/inputs/sample.txt
+the cat sat
+concatenate
+cat
+Matches: 3
+```
+
+**Quote the pattern** with single quotes. The shell reads the command line before asmex does: unquoted, `*` and `?` are replaced by matching file names, `$` starts a variable, and a space splits the pattern in two. Inside `'...'` the shell changes nothing. A plain word like `cat` works without quotes.
+
+**Without FILE**, asmex reads standard input:
+
+```bash
+./asmex 'ca*t' < tests/inputs/sample.txt        # redirect a file
+printf 'cat\ndog\n' | ./asmex 'ca*t'             # pipe
+./asmex 'ca*t'                                   # type lines, Ctrl-D to finish
+```
+
+When you type lines, each matching line appears twice: once as you typed it (the terminal's echo), and once right after it as asmex's output.
+
+**Flags** go before the pattern, each on its own (`-n -v`) or grouped (`-nv`):
+
+| Flag | Effect | Example on `sample.txt` |
+|---|---|---|
+| `-v` | print the lines that do **not** match | `./asmex -v 'ca*t'` → `The Cat Ran`, `dog`, `Matches: 2` |
+| `-c` | print only the count | `./asmex -c 'ca*t'` → `Matches: 3` |
+| `-n` | put the line number before each line | `./asmex -n 'ca*t'` → `1:the cat sat`, `3:concatenate`, `5:cat`, `Matches: 3` |
+| `-i` | ignore upper/lower case | `./asmex -i 'ca*t'` → also `The Cat Ran`, `Matches: 4` |
+
+With `-v`, `Matches: N` counts the lines printed (the ones that do not match). `-c` wins over `-n`. To search for a pattern that starts with `-`, put `--` first: `./asmex -- '-x' file`.
+
+**Exit status** (`echo $?` after a run), as grep: `0` if at least one line was printed (counted, with `-c`), `1` if none, `2` for a mistake on the command line or a FILE that cannot be opened. In the last case asmex prints a usage line or an error message, for example:
 
 ```
 $ ./asmex
-ca*t
-the cat sat
-the cat sat
-a dog
-ct scan
-ct scan
-^D
-Matches: 2
+usage: asmex [-v] [-c] [-n] [-i] PATTERN [FILE]
+$ ./asmex cat nosuch.txt
+asmex: nosuch.txt: No such file or directory
 ```
 
-Each matching line appears twice: once as you typed it (the terminal's echo), and once right after it as asmex's output. Lines that don't match appear once.
-
-**2. Pipe it.** Put the pattern in front of a file:
-
-```
-$ printf 'colou?r\n' | cat - tests/inputs/regex.txt | ./asmex
-color
-colour
-Matches: 2
-```
-
-**3. Redirect a file.** The file's first line must be the pattern. To make one from an existing text file:
-
-```bash
-printf 'colou?r\n' > search.txt            # line 1: the pattern
-cat tests/inputs/regex.txt >> search.txt   # then the text to search
-./asmex < search.txt                       # same output as above
-```
+`make run PATTERN='ca*t'` builds asmex and runs it on typed lines.
 
 ## Pattern syntax
 
@@ -66,5 +79,5 @@ An empty pattern matches every line.
 ## Limitations
 
 - Lines longer than 1023 characters are cut off at 1023 characters before matching and printing.
-- Not supported: flags (`-i`, `-v`, ...), `[abc]`, `(ab)`, `a|b`, `\` escapes, file names as arguments, and Unicode.
+- Not supported: flags other than `-v`, `-c`, `-n`, `-i`; more than one FILE; `[abc]`, `(ab)`, `a|b`, `\` escapes; and Unicode. `-i` folds only `A`-`Z`.
 - `^` that is not first and `$` that is not last are treated as plain characters. So is a `*`, `+`, or `?` with nothing before it. `grep -E` treats these differently.

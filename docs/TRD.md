@@ -9,7 +9,7 @@ Companion to the PRD. The PRD says *what* asmex does; this document says *how* i
 | Assembler | NASM, `-f elf32 -d ELF_TYPE` on Linux/WSL (`-f win32` on Windows, bonus goal) |
 | Compiler / linker | GCC, `-m32`; link with `-no-pie` on Linux |
 | I/O library | Carter's asm_io (CMSC 131 block 8 copy, with one change; see section 2) |
-| Entry point | `driver.c` `main()` calls `asm_main` in `asmex.asm` |
+| Entry point | `driver.c` `main()` reads the command line, then calls `asm_main(flags, pattern)` in `asmex.asm` (section 4) |
 | Build | `make` builds `asmex`; `make check` runs the tests; `make check-<part>` tests one part (section 8); `make clean` removes build output |
 
 Build graph:
@@ -30,7 +30,7 @@ The file layout is in the README.
 
 The course copy of `read_char` echoes every byte it reads back to stdout whenever stdin is **not** a terminal, that is, when input is piped or redirected from a file. The course added it so that `make check` output looks like a typed run.
 
-For asmex this breaks FR3 and the tests: `printf 'cat\n' | cat - tests/inputs/sample.txt | ./asmex` would print all of `sample.txt` mixed in with the matching lines. Our copy deletes only that echo block from `read_char` (about 15 lines between `mov [ebp-4], eax` and `popf`) and leaves a comment explaining why. Nothing else in asm_io changes:
+For asmex this breaks FR3 and the tests: `./asmex cat tests/inputs/sample.txt` reads the file as standard input (section 4), so it would print all of `sample.txt` mixed in with the matching lines. Our copy deletes only that echo block from `read_char` (about 15 lines between `mov [ebp-4], eax` and `popf`) and leaves a comment explaining why. Nothing else in asm_io changes:
 - typed (terminal) runs behave the same as before;
 - the `.note.GNU-stack` fix stays, so builds have no linker warnings;
 - `read_int` keeps its echo, since asmex never calls it.
@@ -41,30 +41,57 @@ It was checked by linking a small program that only calls `read_char` until EOF 
 
 | Label | Section | Size | Contents |
 |---|---|---|---|
-| `pattern` | `.bss` | 1024 bytes | Pattern line, 0-terminated, newline removed |
+| `flags` | `.bss` | 4 bytes (dword) | Flag bits from `asm_main`'s 1st argument: `-v`=1, `-c`=2, `-n`=4, `-i`=8 (same values in `driver.c`) |
+| `pattern` | `.bss` | 4 bytes (dword) | Address of the pattern (`asm_main`'s 2nd argument, a command-line string) |
 | `line` | `.bss` | 1024 bytes | Current input line, 0-terminated, newline removed |
-| `count` | `.bss` | 4 bytes (dword) | Number of matching lines |
+| `lower` | `.bss` | 1024 bytes | `-i` only: lowercase copy of `line`, the text `match` sees |
+| `lineno` | `.bss` | 4 bytes (dword) | Number of the current line, from 1 (`-n`) |
+| `count` | `.bss` | 4 bytes (dword) | Number of selected lines. `global`: `driver.c` reads it for the exit status |
 | `matches_msg` | `.data` | 10 bytes | `"Matches: "`, 0-terminated |
 
 `BUFSIZE` = 1024, so at most 1023 characters are kept per line (FR6). Extra characters are still read, up to the newline, but thrown away. That way the next line starts in the right place.
 
 ## 4. Program flow
 
+`driver.c` (C, command line only):
+
 ```
-asm_main
-  read_line(pattern)                  ; pattern = first line
-  if EOF before any byte -> print "Matches: 0", return
+main(argc, argv)
+  flags: each argument that starts with '-' (and is not just "-"), before
+         the pattern; letters v c n i, alone or grouped; "--" ends them
+         unknown letter -> usage line on stderr, exit 2
+  left: PATTERN [FILE], else usage line, exit 2
+  FILE given -> freopen(FILE, "r", stdin); cannot open -> message, exit 2
+  -i -> lowercase PATTERN (tolower, C locale: A-Z only)
+  asm_main(flags, PATTERN)
+  exit 0 if count > 0 else 1           ; count is asmex.asm's global count
+```
+
+`freopen` reopens the file *as* standard input. asm_io's `read_char` reads with `getchar`, so `asm_main` reads the file without knowing it is one. `asm_main` always returns 0 (the course template's return block is left as it is), so `driver.c` decides the exit status from `count`. It declares `extern int count __asm__("count")`: the `__asm__` label is the exact linker name, so a Windows build does not look for `_count`.
+
+`asm_main` (`asmex.asm`):
+
+```
+asm_main(flags, pattern)
   loop:
      read_line(line)
      if EOF and no bytes on this line -> leave loop
-     if match(pattern, line) != 0:
-          print_string line ; print_nl
+     lineno = lineno + 1
+     text = line, or with -i: lowercase(lower, line), text = lower
+     selected = match(pattern, text)
+     with -v: selected = selected xor 1
+     if selected:
           count = count + 1
+          unless -c:
+              with -n: print_int lineno ; print_char ':'
+              print_string line ; print_nl     ; always the original line
      if this line ended at EOF -> leave loop   ; last line had no newline
      jump loop
   print_string "Matches: " ; print_int count ; print_nl
   return 0
 ```
+
+`lowercase(dst, src)` copies `src` to `dst`, turning `A`-`Z` into `a`-`z` and copying every other byte as it is. That is what `grep -i` does with `LC_ALL=C`, so the tests can compare. The matcher files do not change for any flag.
 
 How a line is read: call `read_char` repeatedly. It returns the byte in `eax`, or **-1** at end of input.
 - `10` (newline) ends the line.
@@ -117,12 +144,14 @@ The test patterns in `tests/patterns.txt` avoid these cases.
 
 ## 8. Test strategy
 
-- **Cases:** one case = one pattern (line NN of `tests/patterns.txt`) on one file in `tests/inputs/`. 38 patterns × 7 inputs = 266 cases.
-- **Expected outputs** are stored in `tests/expected/<input>.<NN>.expected`. For example, `sample.03.expected` is pattern 3 (`cat$`) on `sample.txt`.
+- **Cases:** one case = one pattern (line NN of `tests/patterns.txt`) on one file in `tests/inputs/` with one flag set. The 16 flag sets are every combination of `-c`, `-i`, `-n`, `-v`, including none. 38 patterns × 7 inputs × 16 flag sets = 4256 cases, plus 45 command-line cases (below): 4301.
+- **Expected outputs** are stored in `tests/expected/<input>.<NN>.expected` (no flags) or `tests/expected/<input>.<NN>.<flags>.expected`, letters in the order `c i n v`. For example, `sample.03.expected` is pattern 3 (`cat$`) on `sample.txt`, and `sample.03.nv.expected` the same with `-nv`.
 - **How they were made:** `./run_tests.sh --update` generates them from GNU grep:
-  - `cut -b1-1023 file | LC_ALL=C grep -E -- "$pat"` followed by `Matches: ` and the same count with `grep -cE`;
+  - `cut -b1-1023 file | LC_ALL=C grep -E [-i] [-v] [-n] -- "$pat"`, then `Matches: ` and the number of lines grep selects (the same command without `-n`, counted with `wc -l`). With `-c`, only the `Matches:` line;
+  - the count uses `wc -l`, not `grep -c`: GNU grep 3.11 prints no count at all for `grep -c -v` with the empty pattern (it should print 0);
   - the `cut` applies FR6 (truncation) *before* grep, so grep's answer is exactly what asmex must print, even for over-long lines.
-- **Actual output:** the pattern line followed by the file, piped into `./asmex`. asmex must exit with status 0, and its output must equal the stored file.
+- **Actual output:** `./asmex [-flags] PATTERN FILE`, the flags grouped (`-cinv`), with standard input from `/dev/null`. Its output must equal the stored file, and its exit status must be what grep's would be (FR10): 0 if the stored `Matches:` count is above 0, else 1. So a crash cannot pass.
+- **Command-line cases** (FR5, FR10, FR11): no arguments, too many arguments, an unknown flag, flags but no pattern, and a FILE that cannot be opened must exit 2 and print nothing on standard output; `-n -v -i` as separate arguments must equal `-inv`; `-- -x` must treat `-x` as the pattern; and every pattern runs once more on `sample.txt` given on standard input (no FILE), which must print the same as with FILE. Every run that must not read standard input gets `< /dev/null`, so a program that reads it anyway fails instead of waiting for the terminal.
 - **Inputs:**
   - `sample`, `longlines`, `notrailing` (no final newline, FR7) and `empty` (no lines, FR9), from our CMSC 131 lab 3 corpus;
   - `regex`: lines for `+`, `?`, `*`, `.`, and an empty line;
@@ -134,9 +163,10 @@ The test patterns in `tests/patterns.txt` avoid these cases.
   - patterns 18–20 (`.+`, `^.?b`, `^a?b`) check `+` and `?` after `.`, and `?` at a fixed start. Without them, a `matchplus` or `matchquestion` that forgets the `c == '.'` case passed every other case.
   - patterns 21–38 were added after the parts were integrated. They cover whole-line forms (`^.*$`, `^.+$`, `^.$`, `^a*$`), backtracking when the quantified character also follows it (`^a?ab`, `a*ab`, `a+ab`), the three quantifiers side by side (`lo*k`, `lo+k`, `lo?k`), an anchor as the whole pattern (`^`, `$`), a literal space (`o w`), case (`Cat`), and `.` against a literal dot in the text (`a.b`).
   - A version without truncation fails exactly 8 `toolong` cases among patterns 1–20 (patterns 1, 3, 5, 6, 7, 16, 17, 18).
-- **Running:** `make check`, or `VERBOSE=1 ./run_tests.sh` to see a diff for each failure. `BIN=./other ./run_tests.sh` tests a different program than `./asmex`.
+- **Running:** `make check`, or `VERBOSE=1 ./run_tests.sh` to see a diff for each failure. A full run takes about 45 seconds. `BIN=./other ./run_tests.sh` tests a different program than `./asmex`.
 - **Per-part tests:** `make check-driver`, `check-match`, `check-star`, `check-plus`, `check-question` each build a test program from **one** `.asm` file plus the C reference in `tests/ref/` (`ref_match.c`: all five matcher routines; `ref_driver.c`: `asm_main`, following section 4), then run every case on it. So each part can be finished and checked before the others exist.
   - The C functions are marked `__attribute__((weak))`: a weak symbol is a fallback the linker uses only when no object file defines the same name. The routines in the `.asm` file are normal (strong) symbols, so they replace their C versions, and the rest stays C. Calls between the C functions also go through the linker, so the C `match` really calls your assembly `matchhere`.
+  - `ref_driver.c` follows section 4: `asm_main(flags, pattern)` with the same flags, and a weak `count` for `driver.c`.
   - `make check-ref` links no `.asm` part at all; it must always pass. If it fails, the reference or the test data is wrong, not your code.
   - Limits: a C caller may not notice a routine that changes `ebx`, `esi` or `edi` without restoring them; the contract test below catches that. Only `make check` (everything in assembly) is the final proof. The per-part targets are for Linux/WSL; weak symbols are not reliable in a native Windows build.
 - **Contract test:** `make check-contract` checks the cdecl rules of section 5 directly, which the output tests cannot: a routine that changes `ebx` without restoring it still prints the right lines whenever its caller does not use `ebx` afterwards. (Measured: a `matchstar` that sets `ebx` passes all output cases and fails this test.)

@@ -1,6 +1,6 @@
 # asmex
 
-A small grep-like program in 32-bit x86 assembly (NASM) for Linux, built for CMSC 131 (Section 1). It reads a pattern and then lines of text from standard input. It prints every line that matches, then `Matches: N`.
+A small grep-like program in 32-bit x86 assembly (NASM) for Linux, built for CMSC 131 (Section 1). Like grep, it takes a pattern and a file (or standard input), prints every line that matches, then `Matches: N`. It has the flags `-v`, `-c`, `-n` and `-i`.
 
 Patterns support literals, `.`, `*`, `+`, `?`, `^`, `$`. The matcher is a recursive design based on Kernighan (2007), extended with `+` and `?`.
 
@@ -12,8 +12,11 @@ Patterns support literals, `.`, `*`, `+`, `?`, `^`, `$`. The matcher is a recurs
 make                    # build ./asmex
 make check              # run the tests
 make check-star         # test only your part, e.g. matchstar.asm (see below)
-printf 'ca*t\nthe cat\ndog\n' | ./asmex
+./asmex 'ca*t' tests/inputs/sample.txt
+./asmex -nv 'ca*t' tests/inputs/sample.txt
 ```
+
+Usage: `./asmex [-v] [-c] [-n] [-i] PATTERN [FILE]`. Quote the pattern (`'ca*t'`), so the shell does not expand `*`, `?` or `$` in it. See the [user guide](docs/USER_GUIDE.md).
 
 ## Layout
 
@@ -24,12 +27,12 @@ matchstar.asm      matcher: matchstar (*)
 matchplus.asm      matcher: matchplus (+), asmex extension
 matchquestion.asm  matcher: matchquestion (?), asmex extension
 asm_io.asm/.inc    Carter's I/O library, CMSC 131 copy, read_char echo removed
-driver.c, cdecl.h  C main() that calls asm_main
+driver.c, cdecl.h  C main(): reads the flags, pattern and FILE, calls asm_main
 Makefile           make / make run / make check / make check-<part> / make clean
 run_tests.sh       tests: asmex vs stored expected outputs (--update regenerates them from grep -E)
 tests/patterns.txt one pattern per line (line 16 is the empty pattern)
 tests/inputs/      input files
-tests/expected/    <input>.<NN>.expected: expected output of pattern NN on that input
+tests/expected/    <input>.<NN>[.<flags>].expected: expected output of pattern NN on that input
 tests/ref/         C reference driver and matcher, used only by make check-<part>
 tests/contract/    cdecl contract test (make check-contract)
 docs/              proposal PDF, PRD, TRD, user guide
