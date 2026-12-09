@@ -5,7 +5,8 @@
 # Usage:
 #   make              build asmex
 #   make run          build, then run it (type the pattern, then lines; Ctrl-D ends)
-#   make check        build, then run ./run_tests.sh
+#   make check        build, then run ./run_tests.sh (and, on Linux/WSL,
+#                     the contract test, see check-contract below)
 #   make clean        delete build output
 #
 # Per-part tests (Linux/WSL): your part in assembly, everything else from the
@@ -78,8 +79,16 @@ driver.o: driver.c cdecl.h
 run: $(BIN)
 	./$(BIN)
 
+# On Linux/WSL, make check also runs the contract test after the output
+# tests. It calls the routines by their ELF names, so not on Windows.
+ifeq ($(PLATFORM),windows)
 check: $(BIN)
 	bash ./run_tests.sh
+else
+check: $(BIN) asmex-contract
+	bash ./run_tests.sh
+	./asmex-contract
+endif
 
 # Per-part tests. Each test program = the C reference (weak symbols) + at most
 # one .asm file, whose routines override the C ones of the same name.
