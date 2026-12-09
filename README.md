@@ -31,6 +31,7 @@ tests/patterns.txt one pattern per line (line 16 is the empty pattern)
 tests/inputs/      input files
 tests/expected/    <input>.<NN>.expected: expected output of pattern NN on that input
 tests/ref/         C reference driver and matcher, used only by make check-<part>
+tests/contract/    cdecl contract test (make check-contract)
 docs/              proposal PDF, PRD, TRD, user guide
 ```
 
@@ -46,6 +47,7 @@ Each part can be checked without waiting for the others. `make check-<part>` bui
 | `make check-plus` | `matchplus.asm` | `matchplus` |
 | `make check-question` | `matchquestion.asm` | `matchquestion` |
 | `make check-ref` | nothing (all C) | sanity check of the reference: always passes |
+| `make check-contract` | all matcher `.asm` files | the cdecl rules: preserved `ebx`/`esi`/`edi`/`ebp`, balanced stack (also run by `make check`) |
 
 Your part is done when its target passes every case. `make check` (everything in assembly) is the final test. The per-part targets need Linux/WSL. See TRD section 8 for how they work.
 
