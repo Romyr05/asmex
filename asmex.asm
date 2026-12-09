@@ -24,6 +24,7 @@ segment .data
 matches_msg     db  "Matches: ", 0
 
 segment .bss
+        global  count           ; driver.c reads it for the exit status
 pattern         resd 1          ; address of the pattern (asm_main's argument)
 line            resb BUFSIZE    ; the current input line, 0-terminated, no newline
 count           resd 1          ; number of matching lines so far

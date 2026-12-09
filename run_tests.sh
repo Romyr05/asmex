@@ -27,8 +27,9 @@
 # pattern matches every line). Only use patterns where Kernighan's matcher and
 # grep -E agree (see docs/TRD.md, "Known differences from grep -E").
 #
-# The actual output is: ./asmex PATTERN FILE. asmex must also exit with
-# status 0, so a crash cannot pass.
+# The actual output is: ./asmex PATTERN FILE. asmex must also exit with the
+# right status, as grep: 0 if the expected count is above 0, 1 if it is 0.
+# So a crash cannot pass.
 #
 # After those cases come the command-line cases: usage errors and a FILE
 # that cannot be opened must exit with status 2 and print nothing on stdout,
@@ -79,6 +80,14 @@ if [ ! -x "$bin" ]; then
     exit 1
 fi
 
+# Exit status an expected file implies: 0 if its last line, "Matches: N",
+# has N > 0, else 1 (grep's rule: 1 means no line was selected).
+want_status() {
+    local last
+    last=$(tail -n 1 "$1")
+    if [ "${last#Matches: }" -gt 0 ]; then echo 0; else echo 1; fi
+}
+
 actual="./.asmex.out"
 cases_seen="./.asmex.cases"
 trap 'rm -f "$actual" "$cases_seen"' EXIT
@@ -103,9 +112,10 @@ while IFS=$'\t' read -r nn pat; do
 
         "$bin" "$pat" "$file" < /dev/null > "$actual" 2>/dev/null
         status=$?
+        want=$(want_status "$expected")
 
-        if [ "$status" -ne 0 ]; then
-            echo "FAIL  $label (asmex exited with status $status)"
+        if [ "$status" -ne "$want" ]; then
+            echo "FAIL  $label (exit status $status, expected $want)"
             failures=$((failures + 1))
             continue
         fi
@@ -152,7 +162,8 @@ cli_case "FILE cannot be opened" 2 /dev/null
 # Without FILE, asmex reads standard input: same output as with FILE.
 while IFS=$'\t' read -r nn pat; do
     "$bin" "$pat" < tests/inputs/sample.txt > "$actual" 2>/dev/null; status=$?
-    cli_case "pattern $nn '$pat' on standard input" 0 "$expdir/sample.$nn.expected"
+    cli_case "pattern $nn '$pat' on standard input" \
+        "$(want_status "$expdir/sample.$nn.expected")" "$expdir/sample.$nn.expected"
 done < <(cases)
 
 # Every expected file must belong to a current case. --update rewrites the

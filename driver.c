@@ -6,8 +6,8 @@
  * reads stdin through asm_io's read_char (getchar), so it reads the file
  * without any change. Without a FILE it reads stdin as given.
  *
- * Exit status: what asm_main returns (0), or 2 for a usage error or a FILE
- * that cannot be opened (as grep does).
+ * Exit status, as grep: 0 if at least one line was printed (counted),
+ * 1 if none, 2 for a usage error or a FILE that cannot be opened.
  */
 
 #include <errno.h>
@@ -17,10 +17,14 @@
 
 int PRE_CDECL asm_main( char *pattern ) POST_CDECL;
 
+/* The match count, kept by asmex.asm (global count). asm_main itself always
+   returns 0 (the course template's return block), so the exit status is
+   decided here from the count. __asm__("count") names the symbol exactly,
+   so Windows C does not look for _count. */
+extern int count __asm__("count");
+
 int main( int argc, char *argv[] )
 {
-  int ret_status;
-
   if (argc < 2 || argc > 3) {
     fprintf(stderr, "usage: asmex PATTERN [FILE]\n");
     return 2;
@@ -30,6 +34,6 @@ int main( int argc, char *argv[] )
     return 2;
   }
 
-  ret_status = asm_main(argv[1]);
-  return ret_status;
+  asm_main(argv[1]);
+  return count > 0 ? 0 : 1;
 }

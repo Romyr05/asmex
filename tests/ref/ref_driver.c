@@ -20,6 +20,10 @@ int __attribute__((cdecl)) match(char *re, char *text);
 
 static char line[BUFSIZE];
 
+/* The match count; driver.c reads it for the exit status. Weak, like
+   asm_main: when asmex.obj is linked, its global count is used instead. */
+int count __asm__("count") __attribute__((weak));
+
 /*
  * Reads one line into buf: keeps at most BUFSIZE-1 bytes, drops the rest up
  * to the newline (PRD FR6), stores a 0 after the last kept byte.
@@ -50,7 +54,7 @@ static int read_line(char *buf, int *at_eof)
 /* The pattern comes from the command line (driver.c); stdin is the input. */
 int __attribute__((weak, cdecl)) asm_main(char *pattern)
 {
-    int at_eof, n, count = 0;
+    int at_eof, n;
 
     for (;;) {
         n = read_line(line, &at_eof);
