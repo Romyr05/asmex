@@ -144,8 +144,12 @@ The test patterns in `tests/patterns.txt` avoid these cases.
 
 ## 8. Test strategy
 
-- **Cases:** one case = one pattern (line NN of `tests/patterns.txt`) on one file in `tests/inputs/` with one flag set. The 16 flag sets are every combination of `-c`, `-i`, `-n`, `-v`, including none. 38 patterns × 7 inputs × 16 flag sets = 4256 cases, plus 45 command-line cases (below): 4301.
-- **Expected outputs** are stored in `tests/expected/<input>.<NN>.expected` (no flags) or `tests/expected/<input>.<NN>.<flags>.expected`, letters in the order `c i n v`. For example, `sample.03.expected` is pattern 3 (`cat$`) on `sample.txt`, and `sample.03.nv.expected` the same with `-nv`.
+- **Cases:** one case = one pattern (line NN of `tests/patterns.txt`) on one file in `tests/inputs/` with one flag set. The 16 flag sets are every combination of `-c`, `-i`, `-n`, `-v`, including none.
+  - Every pattern runs with no flags on every input: 38 × 7 = 266 cases. These test the matcher.
+  - The other 15 flag sets run on every input with six patterns only (`flagpats` in `run_tests.sh`): 15 × 7 × 6 = 630 cases. The flags change only `asmex.asm`'s loop, not the matcher, so running all 38 patterns with every flag set repeated the same test (it was 4256 cases). The six cover what the flags depend on: `cat` (1: some lines match, some do not), `.*` (7: every line), `^$` (9: only empty lines), `^T` (15) and `Cat` (35) for `-i`, and the empty pattern (16). All 7 inputs stay, since `-n` and the count depend on the input (empty file, no final newline, long lines).
+  - Checked: three deliberate flag bugs in `asmex.asm` (`-i` printing the lowercase copy, `-c` printing lines, `-n` counting only selected lines) each fail 36 to 190 of these cases.
+  - Plus 45 command-line cases (below): 941 in all.
+- **Expected outputs** are stored in `tests/expected/<input>.<NN>.expected` (no flags) or `tests/expected/<input>.<NN>.<flags>.expected`, letters in the order `c i n v`. For example, `sample.03.expected` is pattern 3 (`cat$`) on `sample.txt`, and `sample.01.nv.expected` is pattern 1 (`cat`) with `-nv`. If `patterns.txt` is reordered, update `flagpats` to keep the same six patterns.
 - **How they were made:** `./run_tests.sh --update` generates them from GNU grep:
   - `cut -b1-1023 file | LC_ALL=C grep -E [-i] [-v] [-n] -- "$pat"`, then `Matches: ` and the number of lines grep selects (the same command without `-n`, counted with `wc -l`). With `-c`, only the `Matches:` line;
   - the count uses `wc -l`, not `grep -c`: GNU grep 3.11 prints no count at all for `grep -c -v` with the empty pattern (it should print 0);
@@ -163,7 +167,7 @@ The test patterns in `tests/patterns.txt` avoid these cases.
   - patterns 18–20 (`.+`, `^.?b`, `^a?b`) check `+` and `?` after `.`, and `?` at a fixed start. Without them, a `matchplus` or `matchquestion` that forgets the `c == '.'` case passed every other case.
   - patterns 21–38 were added after the parts were integrated. They cover whole-line forms (`^.*$`, `^.+$`, `^.$`, `^a*$`), backtracking when the quantified character also follows it (`^a?ab`, `a*ab`, `a+ab`), the three quantifiers side by side (`lo*k`, `lo+k`, `lo?k`), an anchor as the whole pattern (`^`, `$`), a literal space (`o w`), case (`Cat`), and `.` against a literal dot in the text (`a.b`).
   - A version without truncation fails exactly 8 `toolong` cases among patterns 1–20 (patterns 1, 3, 5, 6, 7, 16, 17, 18).
-- **Running:** `make check`, or `VERBOSE=1 ./run_tests.sh` to see a diff for each failure. A full run takes about 45 seconds. `BIN=./other ./run_tests.sh` tests a different program than `./asmex`.
+- **Running:** `make check`, or `VERBOSE=1 ./run_tests.sh` to see a diff for each failure. A full run takes about 10 seconds. `BIN=./other ./run_tests.sh` tests a different program than `./asmex`.
 - **Per-part tests:** `make check-driver`, `check-match`, `check-star`, `check-plus`, `check-question` each build a test program from **one** `.asm` file plus the C reference in `tests/ref/` (`ref_match.c`: all five matcher routines; `ref_driver.c`: `asm_main`, following section 4), then run every case on it. So each part can be finished and checked before the others exist.
   - The C functions are marked `__attribute__((weak))`: a weak symbol is a fallback the linker uses only when no object file defines the same name. The routines in the `.asm` file are normal (strong) symbols, so they replace their C versions, and the rest stays C. Calls between the C functions also go through the linker, so the C `match` really calls your assembly `matchhere`.
   - `ref_driver.c` follows section 4: `asm_main(flags, pattern)` with the same flags, and a weak `count` for `driver.c`.

@@ -1,3 +1,0 @@
-this line is somewhat longer than the one above but still short
-and this line is the longest of all, with plenty of padding words to make it comfortably longer than any pattern that run_tests.sh will feed it, so the substring search has to scan across a genuinely long buffer before it finds anything at all
-Matches: 2

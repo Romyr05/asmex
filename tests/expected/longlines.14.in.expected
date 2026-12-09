@@ -1,5 +1,0 @@
-2:this line is somewhat longer than the one above but still short
-3:this one is much longer and contains the pattern near its end somewhere
-4:a pattern that appears right at the start of this very long line
-5:and this line is the longest of all, with plenty of padding words to make it comfortably longer than any pattern that run_tests.sh will feed it, so the substring search has to scan across a genuinely long buffer before it finds anything at all
-Matches: 4

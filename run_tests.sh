@@ -2,10 +2,11 @@
 #
 # asmex tests. One case = one pattern from tests/patterns.txt (line NN) run on
 # one file from tests/inputs/ with one set of flags. There are 16 flag sets:
-# every combination of -c, -i, -n, -v, including none. Its expected output is
-# stored in tests/expected/<input>.<NN>.expected (no flags) or
-# tests/expected/<input>.<NN>.<flags>.expected, e.g. sample.03.nv.expected
-# for ./asmex -nv on pattern 3.
+# every combination of -c, -i, -n, -v, including none. Every pattern runs with
+# no flags; the other 15 sets run only with the patterns in flagpats below.
+# Its expected output is stored in tests/expected/<input>.<NN>.expected (no
+# flags) or tests/expected/<input>.<NN>.<flags>.expected, e.g.
+# sample.01.nv.expected for ./asmex -nv on pattern 1.
 #
 #   ./run_tests.sh            run asmex on every case, compare with the
 #                             stored expected output, print PASS/FAIL
@@ -57,6 +58,23 @@ expdir="tests/expected"
 # The 16 flag sets, letters in this order. The first one, "", is no flags.
 flagsets=("" c i n v ci cn cv in iv nv cin civ cnv inv cinv)
 
+# Patterns (line numbers) that also run with the 15 other flag sets. The
+# flags only change asmex.asm's loop, not the matcher, so these few cover
+# them; running every pattern with every flag set repeated the same test.
+#   01 cat   some lines match, some do not (-c, -n, -v counts)
+#   07 .*    every line matches (-v selects none)
+#   09 ^$    only empty lines match
+#   15 ^T    capital at the start (-i)
+#   16       the empty pattern (FR8), every line matches
+#   35 Cat   capital inside (-i)
+# Keep the numbers in step if patterns.txt is reordered.
+flagpats=" 01 07 09 15 16 35 "
+
+# True if pattern $1 (NN) runs with flag set $2.
+runs_with() {
+    [ -z "$2" ] || [[ $flagpats == *" $1 "* ]]
+}
+
 # Expected file of input $1 (stem), pattern $2 (NN), flag set $3.
 expected_file() {
     echo "$expdir/$1.$2${3:+.$3}.expected"
@@ -79,6 +97,7 @@ if [ "${1:-}" = "--update" ]; then
         for file in tests/inputs/*.txt; do
             stem="$(basename "$file" .txt)"
             for f in "${flagsets[@]}"; do
+                runs_with "$nn" "$f" || continue
                 sel=()                          # flags that change which lines
                 [[ $f == *i* ]] && sel+=(-i)
                 [[ $f == *v* ]] && sel+=(-v)
@@ -128,6 +147,7 @@ failures=0
 while IFS=$'\t' read -r nn pat; do
     for file in tests/inputs/*.txt; do
     for f in "${flagsets[@]}"; do
+        runs_with "$nn" "$f" || continue
         total=$((total + 1))
         stem="$(basename "$file" .txt)"
         expected="$(expected_file "$stem" "$nn" "$f")"
