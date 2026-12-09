@@ -1,0 +1,48 @@
+# CI for asmex (docs/TRD.md section 8, "CI").
+#
+# 1. The stored expected outputs must still be what GNU grep -E gives for
+#    the current tests/patterns.txt and tests/inputs/. A PR that changes
+#    those without running ./run_tests.sh --update fails here.
+# 2. The program must pass make check (output tests + contract test) and
+#    every per-part check.
+#
+# pull_request has no branch filter so a PR stacked on another PR's branch
+# is checked too.
+
+name: check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install NASM and 32-bit GCC
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y nasm gcc-multilib
+
+      - name: Expected outputs match grep -E
+        run: |
+          grep --version | head -n 1
+          ./run_tests.sh --update
+          changed="$(git status --porcelain tests/expected)"
+          if [ -n "$changed" ]; then
+            echo "$changed" | head -n 20
+            echo "::error::tests/expected/ does not match grep -E for the current patterns and inputs. Run ./run_tests.sh --update and commit the result."
+            exit 1
+          fi
+
+      - name: make check
+        run: make check
+
+      - name: Per-part checks
+        run: |
+          for part in ref driver match star plus question; do
+            make "check-$part"
+          done
