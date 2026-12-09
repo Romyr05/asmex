@@ -30,6 +30,11 @@
 # The actual output is: ./asmex PATTERN FILE. asmex must also exit with
 # status 0, so a crash cannot pass.
 #
+# After those cases come the command-line cases: usage errors and a FILE
+# that cannot be opened must exit with status 2 and print nothing on stdout,
+# and every pattern is run once more on sample.txt given on standard input
+# (no FILE), which must print the same as with FILE.
+#
 # Adapted from the CMSC 131 lab 3 run_tests.sh (grep as the oracle, captured
 # output, exit status check).
 
@@ -96,7 +101,7 @@ while IFS=$'\t' read -r nn pat; do
             continue
         fi
 
-        "$bin" "$pat" "$file" > "$actual" 2>/dev/null
+        "$bin" "$pat" "$file" < /dev/null > "$actual" 2>/dev/null
         status=$?
 
         if [ "$status" -ne 0 ]; then
@@ -117,6 +122,37 @@ while IFS=$'\t' read -r nn pat; do
             fi
         fi
     done
+done < <(cases)
+
+# Command-line cases (PRD FR10). The output just written to $actual must
+# have exit status $2 and equal file $3 (/dev/null: print nothing on stdout).
+# Every run that must not read standard input gets < /dev/null, so a program
+# that wrongly reads it sees no input instead of waiting for the terminal.
+cli_case() {
+    local label=$1 want=$2 wantout=$3
+    total=$((total + 1))
+    if [ "$status" -ne "$want" ]; then
+        echo "FAIL  $label (exit status $status, expected $want)"
+        failures=$((failures + 1))
+    elif ! diff -q --strip-trailing-cr "$wantout" "$actual" > /dev/null; then
+        echo "FAIL  $label (wrong output)"
+        failures=$((failures + 1))
+    else
+        echo "PASS  $label"
+    fi
+}
+
+"$bin" < /dev/null > "$actual" 2>/dev/null; status=$?
+cli_case "no arguments: usage error" 2 /dev/null
+"$bin" cat tests/inputs/sample.txt extra < /dev/null > "$actual" 2>/dev/null; status=$?
+cli_case "too many arguments: usage error" 2 /dev/null
+"$bin" cat tests/inputs/no-such-file.txt < /dev/null > "$actual" 2>/dev/null; status=$?
+cli_case "FILE cannot be opened" 2 /dev/null
+
+# Without FILE, asmex reads standard input: same output as with FILE.
+while IFS=$'\t' read -r nn pat; do
+    "$bin" "$pat" < tests/inputs/sample.txt > "$actual" 2>/dev/null; status=$?
+    cli_case "pattern $nn '$pat' on standard input" 0 "$expdir/sample.$nn.expected"
 done < <(cases)
 
 # Every expected file must belong to a current case. --update rewrites the
