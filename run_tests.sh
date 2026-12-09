@@ -6,6 +6,8 @@
 #
 #   ./run_tests.sh            run asmex on every case, compare with the
 #                             stored expected output, print PASS/FAIL
+#                             (also fails if tests/expected/ has a file
+#                             that no current case uses: a stale file)
 #   VERBOSE=1 ./run_tests.sh  also show a diff for each failure
 #   BIN=./asmex-star ./run_tests.sh
 #                             test another program instead of ./asmex
@@ -73,7 +75,9 @@ if [ ! -x "$bin" ]; then
 fi
 
 actual="./.asmex.out"
-trap 'rm -f "$actual"' EXIT
+cases_seen="./.asmex.cases"
+trap 'rm -f "$actual" "$cases_seen"' EXIT
+: > "$cases_seen"
 
 total=0
 failures=0
@@ -84,6 +88,7 @@ while IFS=$'\t' read -r nn pat; do
         stem="$(basename "$file" .txt)"
         expected="$expdir/$stem.$nn.expected"
         label="pattern $nn '$pat' on $file"
+        printf '%s\n' "$expected" >> "$cases_seen"
 
         if [ ! -f "$expected" ]; then
             echo "FAIL  $label (no $expected; run ./run_tests.sh --update)"
@@ -114,11 +119,27 @@ while IFS=$'\t' read -r nn pat; do
     done
 done < <(cases)
 
+# Every expected file must belong to a current case. --update rewrites the
+# whole directory, so a file left over from a removed pattern or input is
+# the only way one can go stale; report it instead of ignoring it.
+stale=0
+for expected in "$expdir"/*.expected; do
+    [ -f "$expected" ] || continue
+    if ! grep -Fxq -- "$expected" "$cases_seen"; then
+        echo "FAIL  stale expected file $expected (no matching case; run ./run_tests.sh --update)"
+        stale=$((stale + 1))
+    fi
+done
+
 echo
-if [ "$failures" -eq 0 ]; then
+if [ "$failures" -eq 0 ] && [ "$stale" -eq 0 ]; then
     echo "All $total cases passed."
     exit 0
-else
-    echo "$failures of $total cases failed."
-    exit 1
 fi
+if [ "$failures" -ne 0 ]; then
+    echo "$failures of $total cases failed."
+fi
+if [ "$stale" -ne 0 ]; then
+    echo "$stale stale expected file(s) in $expdir/."
+fi
+exit 1
