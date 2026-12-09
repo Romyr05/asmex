@@ -5,7 +5,8 @@
 # Usage:
 #   make              build asmex
 #   make run          build, then run it (type the pattern, then lines; Ctrl-D ends)
-#   make check        build, then run ./run_tests.sh
+#   make check        build, then run ./run_tests.sh (and, on Linux/WSL,
+#                     the contract test, see check-contract below)
 #   make clean        delete build output
 #
 # Per-part tests (Linux/WSL): your part in assembly, everything else from the
@@ -17,6 +18,11 @@
 #   make check-star      matchstar.asm     (matchstar)
 #   make check-plus      matchplus.asm     (matchplus)
 #   make check-question  matchquestion.asm (matchquestion)
+#
+# cdecl contract test (Linux/WSL): calls every matcher routine in assembly
+# through tests/contract/shim.asm and fails if one changes ebx, esi, edi or
+# ebp, unbalances the stack, or writes to its strings.
+#   make check-contract
 #
 # On Windows the binary is called mingw32-make; Block 1 aliases it to make.
 
@@ -73,8 +79,16 @@ driver.o: driver.c cdecl.h
 run: $(BIN)
 	./$(BIN)
 
+# On Linux/WSL, make check also runs the contract test after the output
+# tests. It calls the routines by their ELF names, so not on Windows.
+ifeq ($(PLATFORM),windows)
 check: $(BIN)
 	bash ./run_tests.sh
+else
+check: $(BIN) asmex-contract
+	bash ./run_tests.sh
+	./asmex-contract
+endif
 
 # Per-part tests. Each test program = the C reference (weak symbols) + at most
 # one .asm file, whose routines override the C ones of the same name.
@@ -97,8 +111,25 @@ CHECKS := $(PART:asmex-%=check-%)
 $(CHECKS): check-%: asmex-%
 	BIN=./$< bash ./run_tests.sh
 
+# Contract test: the real matcher objects, no C reference.
+CONTRACT := tests/contract/shim.obj tests/contract/contract.o \
+            match.obj matchstar.obj matchplus.obj matchquestion.obj asm_io.obj
+
+tests/contract/shim.obj: tests/contract/shim.asm
+	$(NASM) $(ASFLAGS) $< -o $@
+
+tests/contract/contract.o: tests/contract/contract.c
+	$(CC) $(CFLAGS) -c $< -o $@
+
+asmex-contract: $(CONTRACT)
+	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
+
+check-contract: asmex-contract
+	./asmex-contract
+
 # Removes only what this Makefile generates.
 clean:
-	rm -f $(BIN) $(PART) *.obj *.o tests/ref/*.o .asmex.out
+	rm -f $(BIN) $(PART) asmex-contract *.obj *.o tests/ref/*.o \
+	      tests/contract/*.o tests/contract/*.obj .asmex.out
 
-.PHONY: all run check clean $(CHECKS)
+.PHONY: all run check clean $(CHECKS) check-contract

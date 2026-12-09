@@ -138,13 +138,21 @@ The test patterns in `tests/patterns.txt` avoid these cases.
 - **Per-part tests:** `make check-driver`, `check-match`, `check-star`, `check-plus`, `check-question` each build a test program from **one** `.asm` file plus the C reference in `tests/ref/` (`ref_match.c`: all five matcher routines; `ref_driver.c`: `asm_main`, following section 4), then run every case on it. So each part can be finished and checked before the others exist.
   - The C functions are marked `__attribute__((weak))`: a weak symbol is a fallback the linker uses only when no object file defines the same name. The routines in the `.asm` file are normal (strong) symbols, so they replace their C versions, and the rest stays C. Calls between the C functions also go through the linker, so the C `match` really calls your assembly `matchhere`.
   - `make check-ref` links no `.asm` part at all; it must always pass. If it fails, the reference or the test data is wrong, not your code.
-  - Limits: a C caller may not notice a routine that changes `ebx`, `esi` or `edi` without restoring them. Only `make check` (everything in assembly) is the final proof. The per-part targets are for Linux/WSL; weak symbols are not reliable in a native Windows build.
+  - Limits: a C caller may not notice a routine that changes `ebx`, `esi` or `edi` without restoring them; the contract test below catches that. Only `make check` (everything in assembly) is the final proof. The per-part targets are for Linux/WSL; weak symbols are not reliable in a native Windows build.
+- **Contract test:** `make check-contract` checks the cdecl rules of section 5 directly, which the output tests cannot: a routine that changes `ebx` without restoring it still prints the right lines whenever its caller does not use `ebx` afterwards. (Measured: a `matchstar` that sets `ebx` passes all output cases and fails this test.)
+  - `tests/contract/shim.asm` has one routine, `contract_call(fn, a, b, c)`. It loads fixed values (sentinels) into `ebx`, `esi`, `edi` and `ebp`, calls `fn(a, b, c)`, then reports which of them changed and whether `esp` came back to where it was. It is in assembly because C cannot choose register values before a call.
+  - `tests/contract/contract.c` calls `match`, `matchhere`, `matchstar`, `matchplus` and `matchquestion` through the shim on a fixed set of patterns, texts and characters (empty pattern and empty text included, 1140 calls). It also checks that no routine writes to the pattern or the text, and that every routine both matches and fails at least once, so the inputs really exercise it.
+  - It links the real assembly matcher, never the C reference. Only the outermost call is checked; a violation in a nested recursive call shows up when it reaches the outer one.
+  - `make check` runs it after `run_tests.sh` on Linux/WSL. It calls the routines by their Linux (ELF) names, so it does not run on native Windows.
 - **Adding a case:**
   1. Edit `tests/patterns.txt` or add a file to `tests/inputs/`.
   2. Run `./run_tests.sh --update`.
   3. Read the new expected files before committing.
 
   Use only patterns outside "Known differences from `grep -E`".
+- **CI:** `.github/workflows/check.yml` runs on GitHub Actions on every push to `main` and every pull request.
+  - It runs `./run_tests.sh --update` on Ubuntu with GNU grep and fails if `git status --porcelain tests/expected` shows any change. So a PR that edits `tests/patterns.txt` or `tests/inputs/` without regenerating the expected files fails, with a message to run `./run_tests.sh --update` and commit the result. The expected files stay stored in the repo (reproducible, no grep needed to run the tests); CI only checks they are current.
+  - It then installs NASM and 32-bit GCC and runs `make check` (output tests and contract test) and every `make check-<part>`.
 - **Stale files:** a run also fails when `tests/expected/` contains a file that no current case uses, for example after removing a pattern or an input. `./run_tests.sh --update` rewrites the directory to match the current cases, so it is the way to clear them.
 - **Starting state:** every part began as a stub that failed all cases. A per-part target fails only the cases that use its routine, since the C reference handles everything else, so each part could be finished and checked on its own.
 
