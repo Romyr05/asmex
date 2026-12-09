@@ -150,6 +150,9 @@ The test patterns in `tests/patterns.txt` avoid these cases.
   3. Read the new expected files before committing.
 
   Use only patterns outside "Known differences from `grep -E`".
+- **CI:** `.github/workflows/check.yml` runs on GitHub Actions on every push to `main` and every pull request.
+  - It runs `./run_tests.sh --update` on Ubuntu with GNU grep and fails if `git status --porcelain tests/expected` shows any change. So a PR that edits `tests/patterns.txt` or `tests/inputs/` without regenerating the expected files fails, with a message to run `./run_tests.sh --update` and commit the result. The expected files stay stored in the repo (reproducible, no grep needed to run the tests); CI only checks they are current.
+  - It then installs NASM and 32-bit GCC and runs `make check` (output tests and contract test) and every `make check-<part>`.
 - **Stale files:** a run also fails when `tests/expected/` contains a file that no current case uses, for example after removing a pattern or an input. `./run_tests.sh --update` rewrites the directory to match the current cases, so it is the way to clear them.
 - **Starting state:** every part began as a stub that failed all cases. A per-part target fails only the cases that use its routine, since the C reference handles everything else, so each part could be finished and checked on its own.
 

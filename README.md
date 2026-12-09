@@ -33,6 +33,7 @@ tests/expected/    <input>.<NN>.expected: expected output of pattern NN on that 
 tests/ref/         C reference driver and matcher, used only by make check-<part>
 tests/contract/    cdecl contract test (make check-contract)
 docs/              proposal PDF, PRD, TRD, user guide
+.github/workflows/ CI: expected outputs still match grep -E, make check passes
 ```
 
 ## Testing one part on its own
