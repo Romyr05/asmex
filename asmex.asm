@@ -1,15 +1,17 @@
 ;
 ; file: asmex.asm
-; asmex driver and output: reads the pattern and the input lines, calls the
-; matcher on each line, prints matching lines and the final count.
+; asmex driver and output: reads the input lines, calls the matcher on each
+; line, prints matching lines and the final count.
 ;
 ; See docs/TRD.md for the program flow and data layout.
 ;
-; Usage:  first input line = pattern, every later line = text to search.
-;   ./asmex                      type pattern, then lines, Ctrl-D to finish
-;   printf 'ca*t\n' | cat - tests/inputs/sample.txt | ./asmex
-;   ./asmex < search.txt         (any file whose first line is the pattern;
-;                                 docs/USER_GUIDE.md shows how to make one)
+; Usage:  ./asmex PATTERN [FILE]
+;   ./asmex 'ca*t' tests/inputs/sample.txt
+;   ./asmex 'ca*t' < tests/inputs/sample.txt     (no FILE: standard input)
+;   ./asmex 'ca*t'                 type lines, Ctrl-D to finish
+; driver.c reads the arguments. If there is a FILE it reopens it as standard
+; input, so this file only ever reads standard input. It passes the pattern
+; to asm_main.
 ;
 
 %include "asm_io.inc"
@@ -22,7 +24,7 @@ segment .data
 matches_msg     db  "Matches: ", 0
 
 segment .bss
-pattern         resb BUFSIZE    ; the pattern, 0-terminated, no newline
+pattern         resd 1          ; address of the pattern (asm_main's argument)
 line            resb BUFSIZE    ; the current input line, 0-terminated, no newline
 count           resd 1          ; number of matching lines so far
 
@@ -39,12 +41,11 @@ _asm_main:
 ; before this comment.
 ;
 
-        ;Read the pattern line into `pattern` (read_line is at the end of this file).
-        push    dword pattern
-
-        ; Calling of the function
-        call    read_line
-        add     esp, 4            ; caller removes the 1 argument
+        ; asm_main(char *pattern): the pattern comes from the command line.
+        ; Keep its address; pusha above did not move ebp, so [ebp+8] is
+        ; still the 1st argument.
+        mov     eax, [ebp+8]
+        mov     [pattern], eax
 
 next_line:
         ; Main loop, once per input line: read the next line into `line`.
@@ -66,7 +67,7 @@ next_line:
 try_match:
         ; match(pattern, line): cdecl, so the arguments are pushed right to left.
         push    dword line        ; 2nd argument: text
-        push    dword pattern     ; 1st argument: re
+        push    dword [pattern]   ; 1st argument: re (the address kept above)
         call    match
         add     esp, 8            ; caller removes the 2 arguments
 

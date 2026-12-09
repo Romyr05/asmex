@@ -27,8 +27,8 @@
 # pattern matches every line). Only use patterns where Kernighan's matcher and
 # grep -E agree (see docs/TRD.md, "Known differences from grep -E").
 #
-# The actual output is: the pattern line, then the file, piped into ./asmex.
-# asmex must also exit with status 0, so a crash cannot pass.
+# The actual output is: ./asmex PATTERN FILE. asmex must also exit with
+# status 0, so a crash cannot pass.
 #
 # Adapted from the CMSC 131 lab 3 run_tests.sh (grep as the oracle, captured
 # output, exit status check).
@@ -96,8 +96,8 @@ while IFS=$'\t' read -r nn pat; do
             continue
         fi
 
-        { printf '%s\n' "$pat"; cat "$file"; } | "$bin" > "$actual" 2>/dev/null
-        status=${PIPESTATUS[1]}
+        "$bin" "$pat" "$file" > "$actual" 2>/dev/null
+        status=$?
 
         if [ "$status" -ne 0 ]; then
             echo "FAIL  $label (asmex exited with status $status)"

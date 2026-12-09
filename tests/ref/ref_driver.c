@@ -18,7 +18,6 @@
 
 int __attribute__((cdecl)) match(char *re, char *text);
 
-static char pattern[BUFSIZE];
 static char line[BUFSIZE];
 
 /*
@@ -48,23 +47,21 @@ static int read_line(char *buf, int *at_eof)
     return n;
 }
 
-int __attribute__((weak, cdecl)) asm_main(void)
+/* The pattern comes from the command line (driver.c); stdin is the input. */
+int __attribute__((weak, cdecl)) asm_main(char *pattern)
 {
     int at_eof, n, count = 0;
 
-    n = read_line(pattern, &at_eof);
-    if (!(at_eof && n == 0)) {          /* no pattern at all: Matches: 0 */
-        for (;;) {
-            n = read_line(line, &at_eof);
-            if (at_eof && n == 0)       /* nothing left */
-                break;
-            if (match(pattern, line)) {
-                printf("%s\n", line);
-                count++;
-            }
-            if (at_eof)                 /* last line had no newline (FR7) */
-                break;
+    for (;;) {
+        n = read_line(line, &at_eof);
+        if (at_eof && n == 0)           /* nothing left */
+            break;
+        if (match(pattern, line)) {
+            printf("%s\n", line);
+            count++;
         }
+        if (at_eof)                     /* last line had no newline (FR7) */
+            break;
     }
     printf("Matches: %d\n", count);
     return 0;
