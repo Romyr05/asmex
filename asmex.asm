@@ -1,15 +1,18 @@
 ;
 ; file: asmex.asm
-; asmex driver and output: reads the pattern and the input lines, calls the
-; matcher on each line, prints matching lines and the final count.
+; asmex driver and output: reads the input lines, calls the matcher on each
+; line, prints matching lines and the final count.
 ;
 ; See docs/TRD.md for the program flow and data layout.
 ;
-; Usage:  first input line = pattern, every later line = text to search.
-;   ./asmex                      type pattern, then lines, Ctrl-D to finish
-;   printf 'ca*t\n' | cat - tests/inputs/sample.txt | ./asmex
-;   ./asmex < search.txt         (any file whose first line is the pattern;
-;                                 docs/USER_GUIDE.md shows how to make one)
+; Usage:  ./asmex [-v] [-c] [-n] [-i] PATTERN [FILE]
+;   ./asmex 'ca*t' tests/inputs/sample.txt
+;   ./asmex -nv 'ca*t' tests/inputs/sample.txt
+;   ./asmex 'ca*t' < tests/inputs/sample.txt     (no FILE: standard input)
+;   ./asmex 'ca*t'                 type lines, Ctrl-D to finish
+; driver.c reads the arguments. If there is a FILE it reopens it as standard
+; input, so this file only ever reads standard input. It passes the flags
+; and the pattern (lowercased already for -i) to asm_main.
 ;
 
 %include "asm_io.inc"
@@ -18,13 +21,23 @@
 %define NEWLINE 10
 %define EOF     -1              ; what read_char returns at end of input
 
+; Flag bits in asm_main's 1st argument (same values as in driver.c).
+%define FLAG_V  1               ; -v: select the lines that do NOT match
+%define FLAG_C  2               ; -c: print only "Matches: N", no lines
+%define FLAG_N  4               ; -n: print "N:" (line number) before each line
+%define FLAG_I  8               ; -i: ignore case
+
 segment .data
 matches_msg     db  "Matches: ", 0
 
 segment .bss
-pattern         resb BUFSIZE    ; the pattern, 0-terminated, no newline
+        global  count           ; driver.c reads it for the exit status
+flags           resd 1          ; flag bits (asm_main's 1st argument)
+pattern         resd 1          ; address of the pattern (asm_main's 2nd argument)
 line            resb BUFSIZE    ; the current input line, 0-terminated, no newline
-count           resd 1          ; number of matching lines so far
+lower           resb BUFSIZE    ; -i: lowercase copy of line, what match sees
+lineno          resd 1          ; number of the current line, from 1 (for -n)
+count           resd 1          ; number of selected lines so far
 
 segment .text
         global  _asm_main
@@ -39,12 +52,12 @@ _asm_main:
 ; before this comment.
 ;
 
-        ;Read the pattern line into `pattern` (read_line is at the end of this file).
-        push    dword pattern
-
-        ; Calling of the function
-        call    read_line
-        add     esp, 4            ; caller removes the 1 argument
+        ; asm_main(int flags, char *pattern), from the command line.
+        ; pusha above did not move ebp, so [ebp+8] is still the 1st argument.
+        mov     eax, [ebp+8]
+        mov     [flags], eax
+        mov     eax, [ebp+12]     ; keep the pattern's address
+        mov     [pattern], eax
 
 next_line:
         ; Main loop, once per input line: read the next line into `line`.
@@ -64,20 +77,50 @@ next_line:
 
 
 try_match:
-        ; match(pattern, line): cdecl, so the arguments are pushed right to left.
-        push    dword line        ; 2nd argument: text
-        push    dword pattern     ; 1st argument: re
+        inc     dword [lineno]    ; this line's number (first line = 1)
+
+        ; ebx = the text match sees: the line itself, or with -i its
+        ; lowercase copy (driver.c lowercased the pattern already).
+        ; match must preserve ebx (cdecl), and pusha saved ours for C.
+        mov     ebx, line
+        test    dword [flags], FLAG_I
+        jz      call_match
+        push    dword line        ; 2nd argument: src
+        push    dword lower       ; 1st argument: dst
+        call    lowercase
+        add     esp, 8
+        mov     ebx, lower
+
+call_match:
+        ; match(pattern, text): cdecl, so the arguments are pushed right to left.
+        push    ebx               ; 2nd argument: text
+        push    dword [pattern]   ; 1st argument: re (the address kept above)
         call    match
         add     esp, 8            ; caller removes the 2 arguments
 
-        ; eax = 1 if the line matches, 0 if not.
+        ; eax = 1 if the line matches, 0 if not. -v selects the other
+        ; lines: xor with 1 turns 1 into 0 and 0 into 1.
+        test    dword [flags], FLAG_V
+        jz      check_selected
+        xor     eax, 1
+check_selected:
         cmp     eax, 0
-        je      no_match
+        je      no_match          ; not selected
+        inc     dword [count]     ; one more selected line
 
-        mov     eax, line         ; print the matching line, then a newline
+        test    dword [flags], FLAG_C
+        jnz     no_match          ; -c: count it, print nothing
+
+        test    dword [flags], FLAG_N
+        jz      print_line
+        mov     eax, [lineno]     ; -n: "12:" before the line
+        call    print_int
+        mov     eax, ':'
+        call    print_char
+print_line:
+        mov     eax, line         ; the original line, also with -i
         call    print_string
         call    print_nl
-        inc     dword [count]     ; one more matching line
 
 no_match:
         ; esi = EOF flag saved after read_line. 0 means the line ended at a newline, 
@@ -141,5 +184,36 @@ read_done:
         mov     eax, ebx
         pop     edi
         pop     ebx
+        leave
+        ret
+
+;------------------------------------------------------------------------------
+; lowercase(char *dst, char *src)
+;   [ebp+8] = dst, [ebp+12] = src
+; Copies src into dst, 0 terminator included, turning A-Z into a-z (-i).
+; Every other byte is copied as it is, as grep -i does with LC_ALL=C.
+; Uses:    esi = src, edi = dst, al = current byte
+;------------------------------------------------------------------------------
+lowercase:
+        enter   0,0
+        push    esi               ; cdecl: esi and edi must be preserved
+        push    edi
+        mov     edi, [ebp+8]
+        mov     esi, [ebp+12]
+lower_next:
+        mov     al, [esi]
+        cmp     al, 'A'
+        jb      lower_store       ; unsigned: below 'A', keep it
+        cmp     al, 'Z'
+        ja      lower_store       ; above 'Z' (bytes 128-255 too), keep it
+        add     al, 'a' - 'A'     ; A-Z -> a-z
+lower_store:
+        mov     [edi], al
+        inc     esi
+        inc     edi
+        cmp     al, 0
+        jne     lower_next        ; the 0 terminator was copied: done
+        pop     edi
+        pop     esi
         leave
         ret
