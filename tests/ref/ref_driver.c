@@ -13,12 +13,18 @@
 
 #include <stdio.h>
 
+#define FLAG_V 1   /* same flag bits as driver.c and asmex.asm */
+#define FLAG_C 2
+#define FLAG_N 4
+#define FLAG_I 8
+
 #define BUFSIZE 1024
 #define NEWLINE 10
 
 int __attribute__((cdecl)) match(char *re, char *text);
 
 static char line[BUFSIZE];
+static char lower[BUFSIZE];     /* -i: lowercase copy of line */
 
 /* The match count; driver.c reads it for the exit status. Weak, like
    asm_main: when asmex.obj is linked, its global count is used instead. */
@@ -51,18 +57,36 @@ static int read_line(char *buf, int *at_eof)
     return n;
 }
 
-/* The pattern comes from the command line (driver.c); stdin is the input. */
-int __attribute__((weak, cdecl)) asm_main(char *pattern)
+/* Flags and pattern come from the command line (driver.c, which already
+   lowercased the pattern for -i); stdin is the input. */
+int __attribute__((weak, cdecl)) asm_main(int flags, char *pattern)
 {
-    int at_eof, n;
+    int at_eof, n, i, selected, lineno = 0;
+    char *text;
 
     for (;;) {
         n = read_line(line, &at_eof);
         if (at_eof && n == 0)           /* nothing left */
             break;
-        if (match(pattern, line)) {
-            printf("%s\n", line);
+        lineno++;
+        text = line;
+        if (flags & FLAG_I) {           /* A-Z -> a-z only, as LC_ALL=C */
+            for (i = 0; line[i] != '\0'; i++)
+                lower[i] = (line[i] >= 'A' && line[i] <= 'Z')
+                           ? line[i] - 'A' + 'a' : line[i];
+            lower[i] = '\0';
+            text = lower;
+        }
+        selected = match(pattern, text);
+        if (flags & FLAG_V)
+            selected = !selected;
+        if (selected) {
             count++;
+            if (!(flags & FLAG_C)) {
+                if (flags & FLAG_N)
+                    printf("%d:", lineno);
+                printf("%s\n", line);
+            }
         }
         if (at_eof)                     /* last line had no newline (FR7) */
             break;
