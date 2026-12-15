@@ -43,7 +43,7 @@ segment .text
         global  _asm_main
         extern  match           ; int match(char *re, char *text), match.asm
 
-_asm_main:
+_asm_main:                        ; entry from driver.c: run the whole search, return 0
         enter   0,0               ; setup routine
         pusha
 
@@ -59,7 +59,7 @@ _asm_main:
         mov     eax, [ebp+12]     ; keep the pattern's address
         mov     [pattern], eax
 
-next_line:
+next_line:                        ; loop start: read the next input line into line
         ; Main loop, once per input line: read the next line into `line`.
         push    dword line
         call    read_line
@@ -76,7 +76,7 @@ next_line:
         je      report            ; EOF and nothing read: no lines left
 
 
-try_match:
+try_match:                        ; a line was read: number it, pick the text to match
         inc     dword [lineno]    ; this line's number (first line = 1)
 
         ; ebx = the text match sees: the line itself, or with -i its
@@ -91,7 +91,7 @@ try_match:
         add     esp, 8
         mov     ebx, lower
 
-call_match:
+call_match:                       ; call match(pattern, text): eax = 1 if it matches
         ; match(pattern, text): cdecl, so the arguments are pushed right to left.
         push    ebx               ; 2nd argument: text
         push    dword [pattern]   ; 1st argument: re (the address kept above)
@@ -103,7 +103,7 @@ call_match:
         test    dword [flags], FLAG_V
         jz      check_selected
         xor     eax, 1
-check_selected:
+check_selected:                   ; eax = 1: selected, so count it and print it (unless -c)
         cmp     eax, 0
         je      no_match          ; not selected
         inc     dword [count]     ; one more selected line
@@ -117,19 +117,19 @@ check_selected:
         call    print_int
         mov     eax, ':'
         call    print_char
-print_line:
+print_line:                       ; print the original line and a newline
         mov     eax, line         ; the original line, also with -i
         call    print_string
         call    print_nl
 
-no_match:
+no_match:                         ; line done: back to next_line, or to report at EOF
         ; esi = EOF flag saved after read_line. 0 means the line ended at a newline, 
         ; loop again and if esi = 1: go to report
         cmp     esi, 0
         je      next_line
         jmp     report
 
-report:
+report:                           ; after the last line: print "Matches: N", return
         ; After the loop: print "Matches: " then the count, e.g. "Matches: 3".
         mov     eax, matches_msg  ; eax = address of the text
         call    print_string
@@ -157,7 +157,7 @@ report:
 ; Uses:    edi = buf, ecx = bytes kept, ebx = bytes read
 ;          (read_char preserves every register except eax)
 ;------------------------------------------------------------------------------
-read_line:
+read_line:                        ; read one line of stdin into buf, without the newline
         enter   0,0
         push    ebx               ; cdecl: ebx and edi must be preserved
         push    edi
@@ -165,7 +165,7 @@ read_line:
         xor     ebx, ebx          ; bytes read = 0
         xor     ecx, ecx          ; bytes kept = 0
         xor     edx, edx          ; ended at EOF = 0
-read_next:
+read_next:                        ; read one byte: stop at newline/EOF, keep at most 1023
         call    read_char         ; eax = byte (0..255), or -1 at EOF
         cmp     eax, NEWLINE
         je      read_done
@@ -177,9 +177,9 @@ read_next:
         mov     [edi+ecx], al
         inc     ecx
         jmp     read_next
-read_eof:
+read_eof:                         ; input ended: edx = 1, then fall into read_done
         mov     edx, 1
-read_done:
+read_done:                        ; 0-terminate buf, return eax = bytes read
         mov     byte [edi+ecx], 0 ; 0 terminator
         mov     eax, ebx
         pop     edi
@@ -194,20 +194,20 @@ read_done:
 ; Every other byte is copied as it is, as grep -i does with LC_ALL=C.
 ; Uses:    esi = src, edi = dst, al = current byte
 ;------------------------------------------------------------------------------
-lowercase:
+lowercase:                        ; copy src into dst, turning A-Z into a-z
         enter   0,0
         push    esi               ; cdecl: esi and edi must be preserved
         push    edi
         mov     edi, [ebp+8]
         mov     esi, [ebp+12]
-lower_next:
+lower_next:                       ; load the next byte; if it is A-Z, make it lowercase
         mov     al, [esi]
         cmp     al, 'A'
         jb      lower_store       ; unsigned: below 'A', keep it
         cmp     al, 'Z'
         ja      lower_store       ; above 'Z' (bytes 128-255 too), keep it
         add     al, 'a' - 'A'     ; A-Z -> a-z
-lower_store:
+lower_store:                      ; store the byte; stop once the 0 terminator is copied
         mov     [edi], al
         inc     esi
         inc     edi
