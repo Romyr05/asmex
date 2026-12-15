@@ -4,7 +4,8 @@
 #
 # Usage:
 #   make              build asmex
-#   make run          build, then run it (type the pattern, then lines; Ctrl-D ends)
+#   make run PATTERN='ca*t'
+#                     build, then run it on typed lines (Ctrl-D ends)
 #   make check        build, then run ./run_tests.sh (and, on Linux/WSL,
 #                     the contract test, see check-contract below)
 #   make clean        delete build output
@@ -76,8 +77,10 @@ $(BIN): $(OBJS)
 driver.o: driver.c cdecl.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
+# $(value PATTERN): the text exactly as given, so make does not expand a $
+# in it (as in PATTERN='end$').
 run: $(BIN)
-	./$(BIN)
+	./$(BIN) '$(value PATTERN)'
 
 # On Linux/WSL, make check also runs the contract test after the output
 # tests. It calls the routines by their ELF names, so not on Windows.
