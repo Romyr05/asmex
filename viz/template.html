@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>asmex: watch a pattern match</title>
+<!-- index.html is made from template.html by build.mjs. Edit template.html. -->
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f6f7f5, #151a18);
+  --ink: light-dark(#1a2420, #e6ece9);
+  --dim: light-dark(#5b6963, #9aa8a2);
+  --line: light-dark(#cfd7d3, #3b4742);
+  --box: light-dark(#ffffff, #1f2724);
+  --yes: light-dark(#17693f, #7fd6a4);
+  --yes-bg: light-dark(#d5f0e0, #1d4a33);
+  --no: light-dark(#a5301c, #ff9d88);
+  --no-bg: light-dark(#fbdfd8, #57271d);
+  --look: light-dark(#ffe9a3, #5a4a12);
+  --mono: ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0 auto; max-width: 820px; padding: 32px 20px; background: var(--bg); color: var(--ink); font: 17px/1.5 system-ui, sans-serif; }
+h1 { font-size: 26px; margin: 0 0 24px; }
+button, input, textarea { font: inherit; color: inherit; }
+input, textarea { display: block; width: 100%; margin-top: 4px; padding: 8px 10px; font-family: var(--mono); background: var(--box);
+  border: 1px solid var(--line); border-radius: 8px; }
+textarea { height: 96px; resize: vertical; }
+label { color: var(--dim); font-size: 15px; }
+label input, label textarea { color: var(--ink); font-size: 17px; }
+:focus-visible { outline: 3px solid var(--yes); outline-offset: 2px; }
+.setup { display: grid; grid-template-columns: 1fr 2fr; gap: 20px; }
+.examples { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px; }
+.examples button { padding: 3px 10px; font: 15px var(--mono); }
+button { background: var(--box); border: 1px solid var(--line); border-radius: 8px; padding: 10px 22px; cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--ink); }
+button:disabled { opacity: .4; cursor: default; }
+#next { background: var(--ink); color: var(--bg); }
+
+.stage { margin: 36px 0 20px; }
+.row { margin-bottom: 18px; }
+.row > span { color: var(--dim); font-size: 15px; }
+.cells { display: flex; overflow-x: auto; font: 24px/50px var(--mono); padding: 3px; min-height: 58px; }
+.cell { flex: none; width: 46px; height: 52px; margin-right: 4px; text-align: center; background: var(--box); border: 1px solid var(--line); border-radius: 8px; }
+.cell.end { font: 14px/50px system-ui, sans-serif; color: var(--dim); border-style: dashed; }
+.cell.so { background: var(--yes-bg); border-color: var(--yes); }
+.cell.look { background: var(--look); border-color: var(--ink); }
+.cell.yes { background: var(--yes-bg); border: 2px solid var(--yes); line-height: 48px; }
+.cell.no { background: var(--no-bg); border: 2px solid var(--no); line-height: 48px; }
+#say { font-size: 21px; min-height: 64px; margin: 0; }
+#say.yes, .result.yes b { color: var(--yes); } #say.no, .result.no b { color: var(--no); }
+.controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+#at { color: var(--dim); font-size: 15px; margin-left: auto; font-variant-numeric: tabular-nums; }
+
+#results { margin-top: 36px; }
+.result { display: flex; width: 100%; justify-content: space-between; gap: 16px; padding: 9px 12px; margin-bottom: 6px; text-align: left; }
+.result span { font-family: var(--mono); white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+.result b { flex: none; }
+.result[aria-current=true] { border-color: var(--ink); }
+footer { margin-top: 28px; color: var(--dim); font-size: 14px; }
+@media (max-width: 560px) { .setup { grid-template-columns: 1fr; } button { padding: 10px 16px; } }
+</style>
+</head>
+<body>
+<h1>Watch a pattern match</h1>
+
+<div class="setup">
+  <div>
+    <label>Pattern <input id="pattern" maxlength="40" spellcheck="false" autocomplete="off" autocapitalize="off"></label>
+    <div class="examples" id="examples"></div>
+  </div>
+  <label>Text to search <textarea id="text" maxlength="500" spellcheck="false"></textarea></label>
+</div>
+
+<div class="stage">
+  <div class="row"><span>Pattern</span><div class="cells" id="reCells"></div></div>
+  <div class="row"><span id="lineName">Line 1</span><div class="cells" id="txCells"></div></div>
+  <p id="say" aria-live="polite"></p>
+</div>
+
+<div class="controls">
+  <button id="back">Back</button>
+  <button id="next">Next</button>
+  <button id="play">Play</button>
+  <span id="at"></span>
+</div>
+
+<div id="results"></div>
+<footer>This runs the real asmex assembly program, converted to WebAssembly.</footer>
+
+<script type="module">
+/*MACHINE*/
+
+const program = /*PROGRAM*/;
+const m = await createMachine(Uint8Array.from(atob('/*WASM*/'), c => c.charCodeAt(0)), program);
+const $ = id => document.getElementById(id);
+const MAX_INSTRUCTIONS = 1_000_000, MAX_SCENES = 3000;
+
+const EXAMPLES = [
+  ['ca*t', 'the cat sat\ndog\nct caaat'],
+  ['lo+k', 'lk\nlook'],
+  ['colou?r', 'color\ncolour\ncolr'],
+  ['^T', 'The cat\nAt The'],
+  ['cat$', 'a cat\ncats'],
+];
+
+// The whole run is recorded first as a list of scenes; the buttons then only
+// move through that list. One scene = one thing the matcher looked at.
+let scenes = [], lines = [], cut = false, at = 0, timer = 0;
+
+const string = a => { let s = ''; while (m.bytes[a]) s += String.fromCharCode(m.bytes[a++]); return s; };
+const show = c => (c === ' ' ? 'a space' : `"${c}"`);
+const any = c => (c === '.' ? 'any character' : show(c));
+
+// What the matcher is about to look at, in words. re and tx are positions.
+function describe(name, pattern, text, re, tx) {
+  if (name === 'matchstar')
+    return { size: 2, say: `${pattern.slice(re, re + 2)} means zero or more of ${any(pattern[re])}. Try zero first, then take one more each time.` };
+  if (name === 'matchplus') {
+    const say = `${pattern.slice(re, re + 2)} means one or more of ${any(pattern[re])}.`, c = text[tx];
+    if (c === undefined) return { size: 2, ok: false, say: say + ' But the line ended.' };
+    return pattern[re] === '.' || pattern[re] === c ? { size: 2, say: say + ' Take the first one.' }
+                                                    : { size: 2, ok: false, say: `${say} But this is ${show(c)}.` };
+  }
+  if (name === 'matchquestion')
+    return { size: 2, say: `${pattern.slice(re, re + 2)} means ${any(pattern[re])} is optional. Try with it first, then without.` };
+  const want = pattern[re], got = text[tx];
+  if (want === '$' && re === pattern.length - 1)
+    return got === undefined ? { ok: true, say: '$ means the end of the line, and this is the end.' }
+                             : { ok: false, say: '$ means the end of the line, but there is more text.' };
+  if (got === undefined) return { ok: false, say: `The line ended, but the pattern still needs ${any(want)}.` };
+  if (want === '.') return { ok: true, say: `. accepts any character, so ${show(got)} is fine.` };
+  return want === got ? { ok: true, say: `${show(want)} is the same as ${show(got)}. Move on.` }
+                      : { ok: false, say: `${show(want)} is not ${show(got)}.` };
+}
+
+function record() {
+  const enc = new TextEncoder(), RE = program.PATTERN_ADDR, TX = program.symbols.line;
+  m.reset(enc.encode($('pattern').value), enc.encode($('text').value), 0);
+  scenes = []; lines = [];
+  const pattern = string(RE);
+  let start = 0, end = 0, n = 0;
+  for (; !m.done() && n < MAX_INSTRUCTIONS && scenes.length < MAX_SCENES; n++) {
+    const from = m.frames.at(-1), caller = from?.name, e = m.step();
+    if (!e?.name.startsWith('match')) continue;
+    const line = lines.length - 1;
+    if (e.name === 'match') {
+      if (e.type === 'call') lines.push({ text: string(TX), first: scenes.length });
+      else {
+        const found = e.result === 1;
+        lines[line].found = found;
+        lines[line].last = scenes.length;
+        scenes.push({ line, final: true, ok: found, start, tx: end,
+                      say: found ? 'The whole pattern fits. This line matches.' : 'No place in this line fits. No match.' });
+      }
+    } else if (e.type === 'call') {
+      const here = e.name === 'matchhere';
+      const tx = e.args[here ? 1 : 2] - TX;
+      // matchstar and the others get the pattern after "c*"; point at the c.
+      const re = e.args[here ? 0 : 1] - RE - (here ? 0 : 2);
+      if (caller === 'match') start = tx;
+      end = tx;
+      if (here && re >= pattern.length) continue;                 // all matched: the result follows
+      if (here && '*+?'.includes(pattern[re + 1] || ' ')) continue;   // its own routine is called next
+      if (e.name === 'matchstar' && caller === 'matchplus') continue; // already explained as +
+      const scene = { line, re, tx, start, size: 1, ...describe(e.name, pattern, lines[line].text, re, tx) };
+      // A * or ? that calls matchhere further along has just taken a character.
+      if (here && ['matchstar', 'matchquestion'].includes(caller) && e.args[1] > from.args[2])
+        scene.say = `Take ${show(lines[line].text[tx - 1])}. Next: ${scene.say}`;
+      if (here && caller === 'match' && scene.ok === false && pattern[0] !== '^' && tx < lines[line].text.length)
+        scene.say += ' Start one place later.';
+      scenes.push(scene);
+    }
+  }
+  cut = !m.done();
+  return pattern;
+}
+
+function cells(el, text, endLabel, style, focus) {
+  el.replaceChildren(...[...text, null].map((c, k) => {
+    const d = document.createElement('div');
+    d.className = `cell ${c === null ? 'end' : ''} ${style(k)}`;
+    d.textContent = c === null ? endLabel : c;
+    return d;
+  }));
+  el.scrollLeft = focus * 50 - el.clientWidth / 2;
+}
+
+let pattern = '';
+function render() {
+  const s = scenes[at], result = s && s.ok !== undefined ? (s.ok ? 'yes' : 'no') : 'look';
+  const line = lines[s?.line ?? 0];
+  cells($('reCells'), pattern, 'end', k => (!s ? '' : s.final ? (s.ok && k < pattern.length ? 'so' : '')
+    : k >= s.re && k < s.re + s.size ? result : ''), s?.re ?? 0);
+  cells($('txCells'), line?.text ?? '', 'end', k => (!s || (s.final && !s.ok) ? '' : k >= s.start && k < s.tx ? 'so'
+    : !s.final && k === s.tx ? result : ''), s?.tx ?? 0);
+  $('lineName').textContent = `Line ${(s?.line ?? 0) + 1}`;
+  $('say').textContent = s ? s.say : 'Type some text to search.';
+  if (cut && at === scenes.length - 1) $('say').textContent += ' (This search is too long to show in full.)';
+  $('say').className = s?.final ? result : '';
+  $('at').textContent = s ? `Step ${at + 1} of ${scenes.length}` : '';
+  $('back').disabled = at === 0;
+  $('next').disabled = $('play').disabled = at >= scenes.length - 1;
+
+  $('results').replaceChildren(...lines.map((l, k) => {
+    const b = document.createElement('button'), text = document.createElement('span'), r = document.createElement('b');
+    const known = l.found !== undefined && at >= l.last;
+    b.className = `result ${known ? (l.found ? 'yes' : 'no') : ''}`;
+    b.setAttribute('aria-current', k === s?.line);
+    text.textContent = l.text || ' ';
+    r.textContent = known ? (l.found ? 'Match' : 'No match') : '';
+    b.append(text, r);
+    b.onclick = () => { pause(); at = l.first; render(); };
+    return b;
+  }));
+}
+
+function pause() { clearTimeout(timer); timer = 0; $('play').textContent = 'Play'; }
+function tick() {
+  at++;
+  render();
+  if (at >= scenes.length - 1) return pause();
+  timer = setTimeout(tick, scenes[at].final ? 1800 : 1000);
+}
+function load() { pause(); pattern = record(); at = 0; render(); }
+
+$('back').onclick = () => { pause(); at--; render(); };
+$('next').onclick = () => { pause(); at++; render(); };
+$('play').onclick = () => { if (timer) pause(); else { $('play').textContent = 'Pause'; tick(); } };
+$('pattern').oninput = $('text').oninput = load;
+function useExample([p, t]) { $('pattern').value = p; $('text').value = t; load(); }
+for (const e of EXAMPLES) {
+  const b = document.createElement('button');
+  b.textContent = e[0];
+  b.onclick = () => useExample(e);
+  $('examples').append(b);
+}
+useExample(EXAMPLES[0]);
+</script>
+</body>
+</html>
